@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: maskan-sqlserver
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=${DB_PASSWORD:-Moh8357344}
+      - MSSQL_PID=Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P ${DB_PASSWORD:-Moh8357344} -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - sso-network
+
+  sso-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: maskan-sso-api
+    environment:
+      - DB_CONNECTION_STRING=${DB_CONNECTION_STRING}
+      - JWT_ISSUER=${JWT_ISSUER:-sso-service}
+      - JWT_AUDIENCE=${JWT_AUDIENCE:-sso-clients}
+      - PORT=${PORT:-8080}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./frontend:/app/frontend:ro
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks:
+      - sso-network
+    restart: unless-stopped
+
+volumes:
+  sqlserver_data:
+
+networks:
+  sso-network:
+    driver: bridge
+

@@ -1,0 +1,260 @@
+// API Base URL
+let apiBaseUrl = 'http://localhost:8080';
+
+// Token storage
+let accessToken = localStorage.getItem('accessToken') || '';
+let refreshToken = localStorage.getItem('refreshToken') || '';
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    // Update API URL input
+    const apiUrlInput = document.getElementById('apiUrl');
+    apiUrlInput.value = apiBaseUrl;
+    
+    // Load stored tokens
+    updateTokenDisplay();
+    
+    // Check health
+    checkHealth();
+    
+    // Set up form handlers
+    document.getElementById('loginForm').addEventListener('submit', handleLogin);
+    document.getElementById('refreshForm').addEventListener('submit', handleRefresh);
+    document.getElementById('logoutForm').addEventListener('submit', handleLogout);
+    
+    // Update API URL on change
+    apiUrlInput.addEventListener('change', function() {
+        apiBaseUrl = this.value;
+        checkHealth();
+    });
+});
+
+// Check API health
+async function checkHealth() {
+    const statusEl = document.getElementById('healthStatus');
+    try {
+        const response = await fetch(`${apiBaseUrl}/health`);
+        if (response.ok) {
+            statusEl.textContent = 'Connected';
+            statusEl.className = 'status connected';
+        } else {
+            throw new Error('Health check failed');
+        }
+    } catch (error) {
+        statusEl.textContent = 'Disconnected';
+        statusEl.className = 'status disconnected';
+    }
+}
+
+// Handle Login
+async function handleLogin(e) {
+    e.preventDefault();
+    const responseEl = document.getElementById('loginResponse');
+    responseEl.innerHTML = '<div class="response">Processing...</div>';
+    
+    const email = document.getElementById('loginEmail').value;
+    const password = document.getElementById('loginPassword').value;
+    
+    try {
+        const response = await fetch(`${apiBaseUrl}/api/v1/auth/login`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                email: email,
+                password: password
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.success) {
+            // Store tokens
+            if (data.object) {
+                accessToken = data.object.access_token || '';
+                refreshToken = data.object.refresh_token || '';
+                localStorage.setItem('accessToken', accessToken);
+                localStorage.setItem('refreshToken', refreshToken);
+                updateTokenDisplay();
+                
+                // Auto-fill refresh token inputs
+                document.getElementById('refreshToken').value = refreshToken;
+                document.getElementById('logoutToken').value = refreshToken;
+                document.getElementById('accessToken').value = accessToken;
+            }
+            
+            responseEl.innerHTML = `
+                <div class="response success">
+                    <h3>✅ Login Successful</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        } else {
+            responseEl.innerHTML = `
+                <div class="response error">
+                    <h3>❌ Login Failed</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        }
+    } catch (error) {
+        responseEl.innerHTML = `
+            <div class="response error">
+                <h3>❌ Error</h3>
+                <pre>${error.message}</pre>
+            </div>
+        `;
+    }
+}
+
+// Handle Refresh Token
+async function handleRefresh(e) {
+    e.preventDefault();
+    const responseEl = document.getElementById('refreshResponse');
+    responseEl.innerHTML = '<div class="response">Processing...</div>';
+    
+    const token = document.getElementById('refreshToken').value || refreshToken;
+    
+    if (!token) {
+        responseEl.innerHTML = `
+            <div class="response error">
+                <h3>❌ Error</h3>
+                <pre>Refresh token is required</pre>
+            </div>
+        `;
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${apiBaseUrl}/api/v1/auth/refresh`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                refresh_token: token
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.success) {
+            // Update tokens
+            if (data.object) {
+                accessToken = data.object.access_token || '';
+                refreshToken = data.object.refresh_token || '';
+                localStorage.setItem('accessToken', accessToken);
+                localStorage.setItem('refreshToken', refreshToken);
+                updateTokenDisplay();
+                
+                // Auto-fill inputs
+                document.getElementById('refreshToken').value = refreshToken;
+                document.getElementById('logoutToken').value = refreshToken;
+                document.getElementById('accessToken').value = accessToken;
+            }
+            
+            responseEl.innerHTML = `
+                <div class="response success">
+                    <h3>✅ Token Refreshed</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        } else {
+            responseEl.innerHTML = `
+                <div class="response error">
+                    <h3>❌ Refresh Failed</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        }
+    } catch (error) {
+        responseEl.innerHTML = `
+            <div class="response error">
+                <h3>❌ Error</h3>
+                <pre>${error.message}</pre>
+            </div>
+        `;
+    }
+}
+
+// Handle Logout
+async function handleLogout(e) {
+    e.preventDefault();
+    const responseEl = document.getElementById('logoutResponse');
+    responseEl.innerHTML = '<div class="response">Processing...</div>';
+    
+    const refreshTokenValue = document.getElementById('logoutToken').value || refreshToken;
+    const accessTokenValue = document.getElementById('accessToken').value || accessToken;
+    
+    if (!refreshTokenValue || !accessTokenValue) {
+        responseEl.innerHTML = `
+            <div class="response error">
+                <h3>❌ Error</h3>
+                <pre>Both access token and refresh token are required</pre>
+            </div>
+        `;
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${apiBaseUrl}/api/v1/auth/logout`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${accessTokenValue}`
+            },
+            body: JSON.stringify({
+                refresh_token: refreshTokenValue
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.success) {
+            // Clear tokens
+            clearTokens();
+            
+            responseEl.innerHTML = `
+                <div class="response success">
+                    <h3>✅ Logout Successful</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        } else {
+            responseEl.innerHTML = `
+                <div class="response error">
+                    <h3>❌ Logout Failed</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        }
+    } catch (error) {
+        responseEl.innerHTML = `
+            <div class="response error">
+                <h3>❌ Error</h3>
+                <pre>${error.message}</pre>
+            </div>
+        `;
+    }
+}
+
+// Update token display
+function updateTokenDisplay() {
+    document.getElementById('currentAccessToken').textContent = accessToken || 'Not set';
+    document.getElementById('currentRefreshToken').textContent = refreshToken || 'Not set';
+}
+
+// Clear tokens
+function clearTokens() {
+    accessToken = '';
+    refreshToken = '';
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+    updateTokenDisplay();
+    document.getElementById('refreshToken').value = '';
+    document.getElementById('logoutToken').value = '';
+    document.getElementById('accessToken').value = '';
+}
+
+
