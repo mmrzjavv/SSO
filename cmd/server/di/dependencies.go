@@ -7,99 +7,77 @@ import (
 
 	"sso/internal/delivery/http/handler"
 	"sso/internal/delivery/http/middleware"
-	"sso/internal/domain/repository"
 	"sso/internal/infrastructure/persistence/sqlserver"
 	"sso/internal/infrastructure/security"
 	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
 	"sso/internal/shared/uuid"
 	"sso/internal/usecase/auth"
-	"sso/internal/usecase/ports"
 	"sso/internal/usecase/service"
 )
 
 // Dependencies holds all application dependencies
 type Dependencies struct {
-	// Repositories
-	UserRepo    repository.UserRepository
-	SessionRepo repository.SessionRepository
-
-	// Services
-	UserService    ports.UserService
-	TokenService   ports.TokenService
-	SessionService ports.SessionService
-	AuditService   ports.AuditService
-	AuthService    ports.AuthService
-
-	// Use Cases
-	LoginUseCase   *auth.LoginUseCase
-	RefreshUseCase *auth.RefreshTokenUseCase
-	LogoutUseCase  *auth.LogoutUseCase
-
-	// Handlers
-	AuthHandler *handler.AuthHandler
-
-	// Middlewares
+	AuthHandler          *handler.AuthHandler
 	JWTMiddleware        *middleware.JWTMiddleware
 	ActiveUserMiddleware *middleware.ActiveUserMiddleware
 	RequestIDMiddleware  *middleware.RequestIDMiddleware
 }
 
-// Initialize creates and wires all dependencies
-func Initialize(
+// Setup initializes and wires all application dependencies
+func Setup(
 	dbConn sqlserver.Connection,
 	privateKey *rsa.PrivateKey,
 	publicKey *rsa.PublicKey,
 	jwtIssuer string,
 	jwtAudience string,
+	encryptionService *security.AESEncryptionService,
 	appLogger logger.Logger,
 ) *Dependencies {
-	// Initialize shared services
+	appLogger.Info("Initializing base services...")
 	clockService := clock.NewRealClock()
 	uuidGen := uuid.NewUUIDGenerator()
+	appLogger.Info("Base services initialized")
 
-	// Initialize repositories
+	appLogger.Info("Initializing repositories...")
 	userRepo := sqlserver.NewUserRepository(dbConn)
 	sessionRepo := sqlserver.NewSessionRepository(dbConn)
 	auditLogger := sqlserver.NewAuditLogger(dbConn)
+	appLogger.Info("Repositories initialized")
 
-	// Initialize security services
+	appLogger.Info("Initializing security services...")
 	passwordHasher := security.NewArgon2idHasher()
 	tokenHasher := security.NewSHA256TokenHasher()
-	jwtService := security.NewJWTServiceRS256(privateKey, publicKey, jwtIssuer, jwtAudience)
+	jwtService := security.NewJWTServiceRS256(privateKey, publicKey, jwtIssuer, jwtAudience, encryptionService)
+	appLogger.Info("Security services initialized")
 
-	// Initialize use case services
+	appLogger.Info("Initializing core services...")
 	userService := service.NewUserService(userRepo, passwordHasher)
 	tokenService := service.NewTokenService(jwtService, clockService, jwtIssuer, jwtAudience)
 	sessionService := service.NewSessionService(sessionRepo, tokenHasher)
 	auditService := service.NewAuditService(auditLogger, uuidGen, clockService)
 	authService := service.NewAuthService(userService, tokenService, sessionService, clockService)
+	appLogger.Info("Core services initialized")
 
-	// Initialize use cases
+	appLogger.Info("Initializing use cases...")
 	loginUseCase := auth.NewLoginUseCase(authService, auditService)
 	refreshUseCase := auth.NewRefreshTokenUseCase(authService, auditService)
 	logoutUseCase := auth.NewLogoutUseCase(authService, auditService)
+	appLogger.Info("Use cases initialized")
 
-	// Initialize handlers
+	appLogger.Info("Initializing handlers...")
 	errorMapper := handler.NewErrorMapper(clockService, appLogger)
 	authHandler := handler.NewAuthHandler(loginUseCase, refreshUseCase, logoutUseCase, clockService, errorMapper)
+	appLogger.Info("Handlers initialized")
 
-	// Initialize middlewares
+	appLogger.Info("Initializing middleware...")
 	jwtMiddleware := middleware.NewJWTMiddleware(tokenService, clockService, appLogger)
 	activeUserMiddleware := middleware.NewActiveUserMiddleware(clockService, appLogger)
 	requestIDMiddleware := middleware.NewRequestIDMiddleware()
+	appLogger.Info("Middleware initialized")
 
+	appLogger.Info("All dependencies initialized successfully")
 	return &Dependencies{
-		UserRepo:             userRepo,
-		SessionRepo:          sessionRepo,
-		UserService:          userService,
-		TokenService:         tokenService,
-		SessionService:       sessionService,
-		AuditService:         auditService,
-		AuthService:          authService,
-		LoginUseCase:         loginUseCase,
-		RefreshUseCase:       refreshUseCase,
-		LogoutUseCase:        logoutUseCase,
 		AuthHandler:          authHandler,
 		JWTMiddleware:        jwtMiddleware,
 		ActiveUserMiddleware: activeUserMiddleware,
@@ -115,8 +93,8 @@ type DatabaseConfig struct {
 	ConnMaxLifetime  time.Duration
 }
 
-// NewDatabaseConnection creates a new database connection
-func NewDatabaseConnection(cfg DatabaseConfig) (sqlserver.Connection, error) {
+// ConnectDatabase establishes a connection to the database
+func ConnectDatabase(cfg DatabaseConfig) (sqlserver.Connection, error) {
 	dbConfig := sqlserver.Config{
 		ConnectionString: cfg.ConnectionString,
 		MaxOpenConns:     cfg.MaxOpenConns,

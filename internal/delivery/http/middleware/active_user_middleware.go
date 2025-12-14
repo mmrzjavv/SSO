@@ -5,6 +5,7 @@ import (
 
 	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
+	"sso/internal/shared/messages"
 	"sso/internal/shared/response"
 )
 
@@ -35,22 +36,27 @@ func (m *ActiveUserMiddleware) RequireActiveUser() fiber.Handler {
 		isActive, ok := c.Locals("is_active").(bool)
 		if !ok {
 			log.Warn("is_active not found in context", logger.NewField(logger.FieldIPAddress, c.IP()))
-			resp := response.NewError[interface{}](m.clock, fiber.StatusForbidden, c.Route().Path, "حساب کاربری شما غیرفعال است")
+			resp := response.NewError[interface{}](m.clock, fiber.StatusForbidden, c.Route().Path, messages.Get(messages.CodeUserInactive))
 			return c.Status(fiber.StatusForbidden).JSON(resp)
 		}
 
 		if !isActive {
 			userID := c.Locals("user_id")
-			log.Warn("Inactive user attempted access", 
+			log.Warn("Inactive user attempted access",
 				logger.NewField(logger.FieldUserID, userID),
 				logger.NewField(logger.FieldIPAddress, c.IP()),
+				logger.NewField("route", c.Route().Path),
 			)
-			resp := response.NewError[interface{}](m.clock, fiber.StatusForbidden, c.Route().Path, "حساب کاربری شما غیرفعال است")
+			resp := response.NewError[interface{}](m.clock, fiber.StatusForbidden, c.Route().Path, messages.Get(messages.CodeUserInactive))
 			return c.Status(fiber.StatusForbidden).JSON(resp)
 		}
+
+		log.Info("Active user check passed",
+			logger.NewField(logger.FieldUserID, c.Locals("user_id")),
+			logger.NewField(logger.FieldIPAddress, c.IP()),
+			logger.NewField("route", c.Route().Path),
+		)
 
 		return c.Next()
 	}
 }
-
-

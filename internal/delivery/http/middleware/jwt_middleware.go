@@ -7,6 +7,7 @@ import (
 
 	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
+	"sso/internal/shared/messages"
 	"sso/internal/shared/response"
 	"sso/internal/usecase/ports"
 )
@@ -41,7 +42,7 @@ func (m *JWTMiddleware) RequireAuth() fiber.Handler {
 		authHeader := c.Get("Authorization")
 		if authHeader == "" {
 			log.Warn("Missing authorization header", logger.NewField(logger.FieldIPAddress, c.IP()))
-			resp := response.NewError[interface{}](m.clock, fiber.StatusUnauthorized, c.Route().Path, "توکن معتبر نیست")
+			resp := response.NewError[interface{}](m.clock, fiber.StatusUnauthorized, c.Route().Path, messages.Get(messages.CodeMissingAuthHeader))
 			return c.Status(fiber.StatusUnauthorized).JSON(resp)
 		}
 
@@ -49,7 +50,7 @@ func (m *JWTMiddleware) RequireAuth() fiber.Handler {
 		parts := strings.Split(authHeader, " ")
 		if len(parts) != 2 || parts[0] != "Bearer" {
 			log.Warn("Invalid authorization header format", logger.NewField(logger.FieldIPAddress, c.IP()))
-			resp := response.NewError[interface{}](m.clock, fiber.StatusUnauthorized, c.Route().Path, "توکن معتبر نیست")
+			resp := response.NewError[interface{}](m.clock, fiber.StatusUnauthorized, c.Route().Path, messages.Get(messages.CodeInvalidAuthFormat))
 			return c.Status(fiber.StatusUnauthorized).JSON(resp)
 		}
 
@@ -58,11 +59,11 @@ func (m *JWTMiddleware) RequireAuth() fiber.Handler {
 		// Validate token
 		claims, err := m.tokenService.ValidateAccessToken(c.Context(), token)
 		if err != nil {
-			log.Error("Token validation failed", 
+			log.Error("Token validation failed",
 				logger.NewField(logger.FieldError, err.Error()),
 				logger.NewField(logger.FieldIPAddress, c.IP()),
 			)
-			resp := response.NewError[interface{}](m.clock, fiber.StatusUnauthorized, c.Route().Path, "توکن معتبر نیست")
+			resp := response.NewError[interface{}](m.clock, fiber.StatusUnauthorized, c.Route().Path, messages.Get(messages.CodeTokenInvalid))
 			return c.Status(fiber.StatusUnauthorized).JSON(resp)
 		}
 
@@ -70,8 +71,12 @@ func (m *JWTMiddleware) RequireAuth() fiber.Handler {
 		c.Locals("user_id", claims.Subject)
 		c.Locals("is_active", claims.IsActive)
 
+		log.Info("JWT token validated successfully",
+			logger.NewField(logger.FieldUserID, claims.Subject),
+			logger.NewField("is_active", claims.IsActive),
+			logger.NewField(logger.FieldIPAddress, c.IP()),
+		)
+
 		return c.Next()
 	}
 }
-
-

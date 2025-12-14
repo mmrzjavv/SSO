@@ -22,13 +22,14 @@ package main
 // @description Type "Bearer" followed by a space and JWT token.
 
 import (
+	"encoding/base64"
 	"log"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 
-	_ "sso/internal/delivery/http/swagger"      // Swagger annotations
-	_ "sso/internal/delivery/http/swagger/docs" // Swagger docs
+	_ "sso/internal/delivery/http/swagger"
+	_ "sso/internal/delivery/http/swagger/docs"
 
 	"sso/cmd/server/config"
 	"sso/cmd/server/di"
@@ -40,10 +41,11 @@ import (
 	"sso/cmd/server/server"
 
 	"sso/internal/delivery/http/dto"
+	"sso/internal/infrastructure/security"
+	sharedlogger "sso/internal/shared/logger"
 	"sso/internal/shared/response"
 )
 
-// Type aliases for Swagger (swag doesn't support generics)
 type AuthResponseWrapper = response.Response[dto.AuthResponse]
 type ErrorResponseWrapper = response.Response[interface{}]
 
@@ -88,66 +90,127 @@ func SwaggerRefreshToken() {}
 // @Router /api/v1/auth/logout [post]
 func SwaggerLogout() {}
 
+// main initializes and starts the SSO service
 func main() {
-	// Initialize logger
-	appLogger := logger.NewSimpleLogger()
-	appLogger.Info("Starting SSO service...")
+	logger := logger.NewSimpleLogger()
+	logger.Info("Starting SSO service initialization...")
 
-	// Load configuration
+	logger.Info("Loading application configuration...")
 	cfg := config.Load()
-	if cfg.Database.ConnectionString == "" {
-		appLogger.Info("Using default database connection string")
-	}
+	logger.Info("Configuration loaded successfully",
+		sharedlogger.NewField("port", cfg.Server.Port),
+		sharedlogger.NewField("jwt_issuer", cfg.JWT.Issuer),
+		sharedlogger.NewField("jwt_audience", cfg.JWT.Audience),
+	)
 
-	// Initialize database connection
-	appLogger.Info("Connecting to database...")
-	dbConn, err := di.NewDatabaseConnection(di.DatabaseConfig{
+	logger.Info("Connecting to database...",
+		sharedlogger.NewField("max_open_conns", cfg.Database.MaxOpenConns),
+		sharedlogger.NewField("max_idle_conns", cfg.Database.MaxIdleConns),
+		sharedlogger.NewField("conn_max_lifetime_hours", cfg.Database.ConnMaxLifetime),
+	)
+	dbConn, err := di.ConnectDatabase(di.DatabaseConfig{
 		ConnectionString: cfg.Database.ConnectionString,
 		MaxOpenConns:     cfg.Database.MaxOpenConns,
 		MaxIdleConns:     cfg.Database.MaxIdleConns,
 		ConnMaxLifetime:  time.Duration(cfg.Database.ConnMaxLifetime) * time.Hour,
 	})
 	if err != nil {
+		logger.Error("Failed to connect to database",
+			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+		)
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
-	defer dbConn.Close()
+	defer func() {
+		logger.Info("Closing database connection...")
+		if err := dbConn.Close(); err != nil {
+			logger.Error("Error closing database connection",
+				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+			)
+		} else {
+			logger.Info("Database connection closed successfully")
+		}
+	}()
+	logger.Info("Database connection established successfully")
 
-	appLogger.Info("Database connection established")
-
-	// Run migrations
-	if err := migration.RunMigrations(dbConn, appLogger); err != nil {
-		log.Fatalf("Failed to run migrations: %v", err)
+	logger.Info("Starting database migrations...")
+	if err := migration.RunMigrations(dbConn, logger); err != nil {
+		logger.Error("Database migrations failed",
+			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+		)
+		log.Fatalf("Failed to run database migrations: %v", err)
 	}
+	logger.Info("Database migrations completed successfully")
 
-	// Load JWT keys
+	logger.Info("Loading JWT keys...",
+		sharedlogger.NewField("private_key_path", cfg.JWT.PrivateKeyPath),
+		sharedlogger.NewField("public_key_path", cfg.JWT.PublicKeyPath),
+	)
 	privateKey, publicKey, err := jwt.LoadKeys(cfg.JWT.PrivateKeyPath, cfg.JWT.PublicKeyPath)
 	if err != nil {
+		logger.Error("Failed to load JWT keys",
+			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+		)
 		log.Fatalf("Failed to load JWT keys: %v", err)
 	}
+	logger.Info("JWT keys loaded successfully")
 
-	// Initialize dependencies
-	deps := di.Initialize(
+	// Initialize encryption service
+	var encryptionService *security.AESEncryptionService
+	if cfg.JWT.EncryptionKey != "" {
+		logger.Info("Initializing encryption service...")
+		encryptionKey, err := base64.RawURLEncoding.DecodeString(cfg.JWT.EncryptionKey)
+		if err != nil {
+			logger.Error("Failed to decode encryption key",
+				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+			)
+			log.Fatalf("Failed to decode encryption key: %v", err)
+		}
+
+		encryptionService, err = security.NewAESEncryptionService(encryptionKey)
+		if err != nil {
+			logger.Error("Failed to create encryption service",
+				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+			)
+			log.Fatalf("Failed to create encryption service: %v", err)
+		}
+		logger.Info("Encryption service initialized successfully")
+	} else {
+		logger.Warn("JWT_ENCRYPTION_KEY not provided, JWT claims will not be encrypted")
+	}
+
+	logger.Info("Setting up dependencies and services...")
+	deps := di.Setup(
 		dbConn,
 		privateKey,
 		publicKey,
 		cfg.JWT.Issuer,
 		cfg.JWT.Audience,
-		appLogger,
+		encryptionService,
+		logger,
 	)
+	logger.Info("Dependencies and services initialized successfully")
 
-	// Create Fiber app
+	logger.Info("Initializing Fiber application...")
 	app := fiber.New(fiber.Config{
 		AppName: "SSO Service",
 	})
+	logger.Info("Fiber application created successfully")
 
-	// Setup middlewares
+	logger.Info("Setting up middleware...")
 	middleware.Setup(app, deps)
+	logger.Info("Middleware setup completed successfully")
 
-	// Setup routes
+	logger.Info("Setting up routes...")
 	router.Setup(app, deps, dbConn)
+	logger.Info("Routes setup completed successfully")
 
-	// Start server
-	if err := server.Start(app, cfg.Server.Port, appLogger); err != nil {
-		log.Fatalf("Server error: %v", err)
+	logger.Info("Starting HTTP server...",
+		sharedlogger.NewField("port", cfg.Server.Port),
+	)
+	if err := server.Start(app, cfg.Server.Port, logger); err != nil {
+		logger.Error("Server startup failed",
+			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+		)
+		log.Fatalf("Failed to start server: %v", err)
 	}
 }

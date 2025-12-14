@@ -5,6 +5,37 @@ let apiBaseUrl = 'http://localhost:8080';
 let accessToken = localStorage.getItem('accessToken') || '';
 let refreshToken = localStorage.getItem('refreshToken') || '';
 
+// Persian messages
+const messages = {
+    // Success messages
+    loginSuccess: 'ورود با موفقیت انجام شد',
+    logoutSuccess: 'خروج با موفقیت انجام شد',
+    refreshSuccess: 'توکن با موفقیت تازه‌سازی شد',
+    
+    // Error messages
+    loginFailed: 'ورود ناموفق بود',
+    logoutFailed: 'خروج ناموفق بود',
+    refreshFailed: 'تازه‌سازی توکن ناموفق بود',
+    error: 'خطا',
+    processing: 'در حال پردازش...',
+    refreshTokenRequired: 'توکن تازه‌سازی الزامی است',
+    tokensRequired: 'هر دو توکن دسترسی و تازه‌سازی الزامی است',
+    
+    // Status messages
+    connected: 'متصل',
+    disconnected: 'قطع شده',
+    checking: 'در حال بررسی...',
+    notSet: 'تنظیم نشده'
+};
+
+// Helper function to get message from API response or use default
+function getMessageFromResponse(data, defaultMessage) {
+    if (data && data.messages && data.messages.length > 0) {
+        return data.messages.join(', ');
+    }
+    return defaultMessage;
+}
+
 // Initialize
 document.addEventListener('DOMContentLoaded', function() {
     // Update API URL input
@@ -35,13 +66,13 @@ async function checkHealth() {
     try {
         const response = await fetch(`${apiBaseUrl}/health`);
         if (response.ok) {
-            statusEl.textContent = 'Connected';
+            statusEl.textContent = messages.connected;
             statusEl.className = 'status connected';
         } else {
             throw new Error('Health check failed');
         }
     } catch (error) {
-        statusEl.textContent = 'Disconnected';
+        statusEl.textContent = messages.disconnected;
         statusEl.className = 'status disconnected';
     }
 }
@@ -50,7 +81,7 @@ async function checkHealth() {
 async function handleLogin(e) {
     e.preventDefault();
     const responseEl = document.getElementById('loginResponse');
-    responseEl.innerHTML = '<div class="response">Processing...</div>';
+    responseEl.innerHTML = `<div class="response">${messages.processing}</div>`;
     
     const email = document.getElementById('loginEmail').value;
     const password = document.getElementById('loginPassword').value;
@@ -84,16 +115,18 @@ async function handleLogin(e) {
                 document.getElementById('accessToken').value = accessToken;
             }
             
+            const message = getMessageFromResponse(data, messages.loginSuccess);
             responseEl.innerHTML = `
                 <div class="response success">
-                    <h3>✅ Login Successful</h3>
+                    <h3>✅ ${message}</h3>
                     <pre>${JSON.stringify(data, null, 2)}</pre>
                 </div>
             `;
         } else {
+            const message = getMessageFromResponse(data, messages.loginFailed);
             responseEl.innerHTML = `
                 <div class="response error">
-                    <h3>❌ Login Failed</h3>
+                    <h3>❌ ${message}</h3>
                     <pre>${JSON.stringify(data, null, 2)}</pre>
                 </div>
             `;
@@ -101,7 +134,7 @@ async function handleLogin(e) {
     } catch (error) {
         responseEl.innerHTML = `
             <div class="response error">
-                <h3>❌ Error</h3>
+                <h3>❌ ${messages.error}</h3>
                 <pre>${error.message}</pre>
             </div>
         `;
@@ -112,15 +145,15 @@ async function handleLogin(e) {
 async function handleRefresh(e) {
     e.preventDefault();
     const responseEl = document.getElementById('refreshResponse');
-    responseEl.innerHTML = '<div class="response">Processing...</div>';
+    responseEl.innerHTML = `<div class="response">${messages.processing}</div>`;
     
     const token = document.getElementById('refreshToken').value || refreshToken;
     
     if (!token) {
         responseEl.innerHTML = `
             <div class="response error">
-                <h3>❌ Error</h3>
-                <pre>Refresh token is required</pre>
+                <h3>❌ ${messages.error}</h3>
+                <pre>${messages.refreshTokenRequired}</pre>
             </div>
         `;
         return;
@@ -154,16 +187,18 @@ async function handleRefresh(e) {
                 document.getElementById('accessToken').value = accessToken;
             }
             
+            const message = getMessageFromResponse(data, messages.refreshSuccess);
             responseEl.innerHTML = `
                 <div class="response success">
-                    <h3>✅ Token Refreshed</h3>
+                    <h3>✅ ${message}</h3>
                     <pre>${JSON.stringify(data, null, 2)}</pre>
                 </div>
             `;
         } else {
+            const message = getMessageFromResponse(data, messages.refreshFailed);
             responseEl.innerHTML = `
                 <div class="response error">
-                    <h3>❌ Refresh Failed</h3>
+                    <h3>❌ ${message}</h3>
                     <pre>${JSON.stringify(data, null, 2)}</pre>
                 </div>
             `;
@@ -171,7 +206,7 @@ async function handleRefresh(e) {
     } catch (error) {
         responseEl.innerHTML = `
             <div class="response error">
-                <h3>❌ Error</h3>
+                <h3>❌ ${messages.error}</h3>
                 <pre>${error.message}</pre>
             </div>
         `;
@@ -182,7 +217,7 @@ async function handleRefresh(e) {
 async function handleLogout(e) {
     e.preventDefault();
     const responseEl = document.getElementById('logoutResponse');
-    responseEl.innerHTML = '<div class="response">Processing...</div>';
+    responseEl.innerHTML = `<div class="response">${messages.processing}</div>`;
     
     const refreshTokenValue = document.getElementById('logoutToken').value || refreshToken;
     const accessTokenValue = document.getElementById('accessToken').value || accessToken;
@@ -190,8 +225,8 @@ async function handleLogout(e) {
     if (!refreshTokenValue || !accessTokenValue) {
         responseEl.innerHTML = `
             <div class="response error">
-                <h3>❌ Error</h3>
-                <pre>Both access token and refresh token are required</pre>
+                <h3>❌ ${messages.error}</h3>
+                <pre>${messages.tokensRequired}</pre>
             </div>
         `;
         return;
@@ -215,16 +250,18 @@ async function handleLogout(e) {
             // Clear tokens
             clearTokens();
             
+            const message = getMessageFromResponse(data, messages.logoutSuccess);
             responseEl.innerHTML = `
                 <div class="response success">
-                    <h3>✅ Logout Successful</h3>
+                    <h3>✅ ${message}</h3>
                     <pre>${JSON.stringify(data, null, 2)}</pre>
                 </div>
             `;
         } else {
+            const message = getMessageFromResponse(data, messages.logoutFailed);
             responseEl.innerHTML = `
                 <div class="response error">
-                    <h3>❌ Logout Failed</h3>
+                    <h3>❌ ${message}</h3>
                     <pre>${JSON.stringify(data, null, 2)}</pre>
                 </div>
             `;
@@ -232,7 +269,7 @@ async function handleLogout(e) {
     } catch (error) {
         responseEl.innerHTML = `
             <div class="response error">
-                <h3>❌ Error</h3>
+                <h3>❌ ${messages.error}</h3>
                 <pre>${error.message}</pre>
             </div>
         `;
@@ -241,8 +278,8 @@ async function handleLogout(e) {
 
 // Update token display
 function updateTokenDisplay() {
-    document.getElementById('currentAccessToken').textContent = accessToken || 'Not set';
-    document.getElementById('currentRefreshToken').textContent = refreshToken || 'Not set';
+    document.getElementById('currentAccessToken').textContent = accessToken || messages.notSet;
+    document.getElementById('currentRefreshToken').textContent = refreshToken || messages.notSet;
 }
 
 // Clear tokens

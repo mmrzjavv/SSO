@@ -60,6 +60,14 @@ func NewConnection(config Config) (Connection, error) {
 	return &connection{db: db}, nil
 }
 
+func (c *connection) Ping() error {
+	err := c.db.Ping()
+	if err != nil {
+		return fmt.Errorf("database ping failed: %w", err)
+	}
+	return nil
+}
+
 type connection struct {
 	db *sql.DB
 }
@@ -70,10 +78,6 @@ func (c *connection) GetDB() *sql.DB {
 
 func (c *connection) Close() error {
 	return c.db.Close()
-}
-
-func (c *connection) Ping() error {
-	return c.db.Ping()
 }
 
 func (c *connection) Begin() (Transaction, error) {
@@ -107,5 +111,3 @@ func (t *transaction) Query(query string, args ...interface{}) (*sql.Rows, error
 func (t *transaction) QueryRow(query string, args ...interface{}) *sql.Row {
 	return t.tx.QueryRow(query, args...)
 }
-
-

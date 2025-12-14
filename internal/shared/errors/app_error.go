@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+
+	"sso/internal/shared/messages"
 )
 
 // AppError represents an application error with internal and client-facing messages
@@ -53,75 +55,69 @@ func captureStack() string {
 	return string(buf[:n])
 }
 
-// Persian error messages
-const (
-	// Authentication errors
-	PersianInvalidCredentials = "نام کاربری یا رمز عبور اشتباه است"
-	PersianUserInactive       = "حساب کاربری شما غیرفعال است"
-	PersianTokenInvalid       = "توکن معتبر نیست"
-	PersianTokenExpired       = "توکن منقضی شده است"
-	PersianUnauthorized       = "دسترسی غیرمجاز"
-	
-	// Validation errors
-	PersianInvalidInput       = "ورودی نامعتبر است"
-	PersianValidationError    = "خطا در اعتبارسنجی داده‌ها"
-	
-	// Not found errors
-	PersianNotFound           = "یافت نشد"
-	PersianUserNotFound       = "کاربر یافت نشد"
-	PersianSessionNotFound    = "جلسه یافت نشد"
-	
-	// Internal errors
-	PersianInternalError      = "خطای داخلی سرور"
-	PersianDatabaseError      = "خطا در ارتباط با پایگاه داده"
-	
-	// Conflict errors
-	PersianAlreadyExists      = "قبلاً ثبت شده است"
+// Message builder instance
+var msgBuilder = messages.NewMessageBuilder()
+
+// Legacy constants for backward compatibility (deprecated - use message builder instead)
+var (
+	PersianInvalidCredentials = messages.Get(messages.CodeInvalidCredentials)
+	PersianUserInactive       = messages.Get(messages.CodeUserInactive)
+	PersianTokenInvalid       = messages.Get(messages.CodeTokenInvalid)
+	PersianTokenExpired       = messages.Get(messages.CodeTokenExpired)
+	PersianUnauthorized       = messages.Get(messages.CodeUnauthorized)
+	PersianInvalidInput       = messages.Get(messages.CodeInvalidInput)
+	PersianValidationError    = messages.Get(messages.CodeValidationError)
+	PersianNotFound           = messages.Get(messages.CodeNotFound)
+	PersianUserNotFound       = messages.Get(messages.CodeUserNotFound)
+	PersianSessionNotFound    = messages.Get(messages.CodeSessionNotFound)
+	PersianInternalError      = messages.Get(messages.CodeInternalError)
+	PersianDatabaseError      = messages.Get(messages.CodeDatabaseError)
+	PersianAlreadyExists      = messages.Get(messages.CodeAlreadyExists)
 )
 
-// Error code to Persian message mapping
-var errorCodeToPersian = map[string]string{
-	ErrCodeNotFound:      PersianNotFound,
-	ErrCodeUnauthorized:  PersianUnauthorized,
-	ErrCodeForbidden:     PersianUserInactive,
-	ErrCodeInvalidInput:  PersianInvalidInput,
-	ErrCodeValidation:    PersianValidationError,
-	ErrCodeInternal:       PersianInternalError,
-	ErrCodeAlreadyExists:  PersianAlreadyExists,
+// Error code to message code mapping
+var errorCodeToMessageCode = map[string]string{
+	ErrCodeNotFound:      messages.CodeNotFound,
+	ErrCodeUnauthorized:  messages.CodeUnauthorized,
+	ErrCodeForbidden:     messages.CodeUserInactive,
+	ErrCodeInvalidInput:  messages.CodeInvalidInput,
+	ErrCodeValidation:    messages.CodeValidationError,
+	ErrCodeInternal:      messages.CodeInternalError,
+	ErrCodeAlreadyExists: messages.CodeAlreadyExists,
 }
 
-// GetPersianMessage returns the Persian message for an error code
+// GetPersianMessage returns the Persian message for an error code using message builder
 func GetPersianMessage(code string) string {
-	if msg, ok := errorCodeToPersian[code]; ok {
-		return msg
+	if msgCode, ok := errorCodeToMessageCode[code]; ok {
+		return msgBuilder.Get(msgCode)
 	}
-	return PersianInternalError
+	return msgBuilder.Get(messages.CodeInternalError)
 }
 
 // ConvertDomainErrorToAppError converts a DomainError to AppError with Persian message
 func ConvertDomainErrorToAppError(domainErr *DomainError) *AppError {
 	persianMsg := GetPersianMessage(domainErr.Code)
-	
+
 	// Override with specific messages for common cases
 	switch domainErr.Code {
 	case ErrCodeUnauthorized:
 		if strings.Contains(domainErr.Message, "credentials") || strings.Contains(domainErr.Message, "password") {
-			persianMsg = PersianInvalidCredentials
+			persianMsg = msgBuilder.Get(messages.CodeInvalidCredentials)
 		} else if strings.Contains(domainErr.Message, "token") {
-			persianMsg = PersianTokenInvalid
+			persianMsg = msgBuilder.Get(messages.CodeTokenInvalid)
 		}
 	case ErrCodeForbidden:
 		if strings.Contains(domainErr.Message, "inactive") {
-			persianMsg = PersianUserInactive
+			persianMsg = msgBuilder.Get(messages.CodeUserInactive)
 		}
 	case ErrCodeNotFound:
 		if strings.Contains(domainErr.Message, "user") {
-			persianMsg = PersianUserNotFound
+			persianMsg = msgBuilder.Get(messages.CodeUserNotFound)
 		} else if strings.Contains(domainErr.Message, "session") {
-			persianMsg = PersianSessionNotFound
+			persianMsg = msgBuilder.Get(messages.CodeSessionNotFound)
 		}
 	}
-	
+
 	return &AppError{
 		Code:            domainErr.Code,
 		ClientMessage:   persianMsg,
@@ -130,5 +126,3 @@ func ConvertDomainErrorToAppError(domainErr *DomainError) *AppError {
 		Stack:           captureStack(),
 	}
 }
-
-

@@ -33,7 +33,7 @@ func (l *AuditLogger) LogEvent(ctx context.Context, event audit.AuditEvent) erro
 
 	query := `
 		INSERT INTO audit_events (id, user_id, action, resource, resource_id, ip_address, user_agent, request_id, metadata, success, error, timestamp)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12)
 	`
 
 	_, err := l.db.GetDB().ExecContext(ctx, query,

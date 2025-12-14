@@ -18,7 +18,7 @@ type DatabaseConfig struct {
 	ConnectionString string
 	MaxOpenConns     int
 	MaxIdleConns     int
-	ConnMaxLifetime  int // in hours
+	ConnMaxLifetime  int
 }
 
 // JWTConfig holds JWT configuration
@@ -27,6 +27,7 @@ type JWTConfig struct {
 	Audience       string
 	PrivateKeyPath string
 	PublicKeyPath  string
+	EncryptionKey  string // AES encryption key (base64 encoded, 16/24/32 bytes)
 }
 
 // ServerConfig holds server configuration
@@ -36,7 +37,6 @@ type ServerConfig struct {
 
 // Load loads configuration from environment variables
 func Load() *Config {
-	// Load .env file (ignore error if file doesn't exist)
 	_ = godotenv.Load()
 
 	return &Config{
@@ -44,13 +44,14 @@ func Load() *Config {
 			ConnectionString: getEnv("DB_CONNECTION_STRING", "Server=localhost;Initial Catalog=maskansso;Persist Security Info=True;User ID=sa;Password=Moh8357344;TrustServerCertificate=True"),
 			MaxOpenConns:     25,
 			MaxIdleConns:     5,
-			ConnMaxLifetime:  1, // 1 hour
+			ConnMaxLifetime:  1,
 		},
 		JWT: JWTConfig{
 			Issuer:         getEnv("JWT_ISSUER", "sso-service"),
 			Audience:       getEnv("JWT_AUDIENCE", "sso-clients"),
 			PrivateKeyPath: os.Getenv("JWT_PRIVATE_KEY_PATH"),
 			PublicKeyPath:  os.Getenv("JWT_PUBLIC_KEY_PATH"),
+			EncryptionKey:  os.Getenv("JWT_ENCRYPTION_KEY"),
 		},
 		Server: ServerConfig{
 			Port: getEnv("PORT", "8080"),

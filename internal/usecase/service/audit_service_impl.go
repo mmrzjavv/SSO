@@ -33,9 +33,15 @@ func NewAuditService(
 
 // LogLogin logs a login attempt
 func (s *AuditServiceImpl) LogLogin(ctx context.Context, userID uuid.UUID, success bool, ipAddress, userAgent string, errorMsg string) error {
+	var userIDPtr *uuid.UUID
+	// Only set userID if it's not nil (zero value)
+	if userID != uuid.Nil {
+		userIDPtr = &userID
+	}
+	
 	event := audit.AuditEvent{
 		ID:        s.uuidGen.New(),
-		UserID:    &userID,
+		UserID:    userIDPtr,
 		Action:    "login",
 		Resource:  "auth",
 		Success:   success,
@@ -76,9 +82,15 @@ func (s *AuditServiceImpl) LogLogout(ctx context.Context, userID uuid.UUID, ipAd
 
 // LogTokenRefresh logs a token refresh event
 func (s *AuditServiceImpl) LogTokenRefresh(ctx context.Context, userID uuid.UUID, success bool, ipAddress, userAgent string, errorMsg string) error {
+	var userIDPtr *uuid.UUID
+	// Only set userID if it's not nil (zero value)
+	if userID != uuid.Nil {
+		userIDPtr = &userID
+	}
+	
 	event := audit.AuditEvent{
 		ID:        s.uuidGen.New(),
-		UserID:    &userID,
+		UserID:    userIDPtr,
 		Action:    "token_refresh",
 		Resource:  "auth",
 		Success:   success,

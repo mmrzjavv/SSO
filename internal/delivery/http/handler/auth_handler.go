@@ -5,14 +5,14 @@ import (
 
 	"sso/internal/delivery/http/dto"
 	"sso/internal/shared/clock"
-	domainerrors "sso/internal/shared/errors"
+	"sso/internal/shared/logger"
+	"sso/internal/shared/messages"
 	"sso/internal/shared/response"
 	"sso/internal/usecase/auth"
 )
 
 // AuthHandler handles authentication HTTP requests
 type AuthHandler struct {
-	baseHandler    *BaseHandler
 	loginUseCase   *auth.LoginUseCase
 	refreshUseCase *auth.RefreshTokenUseCase
 	logoutUseCase  *auth.LogoutUseCase
@@ -29,7 +29,6 @@ func NewAuthHandler(
 	errorMapper ErrorMapper,
 ) *AuthHandler {
 	return &AuthHandler{
-		baseHandler:    NewBaseHandler(),
 		loginUseCase:   loginUseCase,
 		refreshUseCase: refreshUseCase,
 		logoutUseCase:  logoutUseCase,
@@ -38,120 +37,140 @@ func NewAuthHandler(
 	}
 }
 
-// Login handles POST /auth/login
-// @Summary User login
-// @Description Authenticate user with email and password
-// @Tags authentication
-// @Accept json
-// @Produce json
-// @Param request body dto.LoginRequest true "Login credentials"
-// @Success 200 {object} response.Response
-// @Failure 400 {object} response.Response
-// @Failure 401 {object} response.Response
-// @Failure 403 {object} response.Response
-// @Failure 500 {object} response.Response
-// @Router /auth/login [post]
+// Login handles user login request
 func (h *AuthHandler) Login(c *fiber.Ctx) error {
+	requestID := c.Get("X-Request-ID", "")
+
 	var req dto.LoginRequest
 	if err := c.BodyParser(&req); err != nil {
-		resp := response.NewError[dto.AuthResponse](h.clock, fiber.StatusBadRequest, "login", domainerrors.PersianInvalidInput)
-		return c.Status(fiber.StatusBadRequest).JSON(resp)
+		return h.sendError(c, fiber.StatusBadRequest, "login", messages.Get(messages.CodeInvalidInput))
 	}
 
-	// Get IP and User-Agent
 	ipAddress := c.IP()
 	userAgent := c.Get("User-Agent")
 
-	// Execute use case
+	if errorMapper, ok := h.errorMapper.(*ErrorMapperImpl); ok {
+		log := errorMapper.logger.WithRequestID(requestID)
+		log.Info("Login request received",
+			logger.NewField(logger.FieldOperation, "login"),
+			logger.NewField("email", req.Email),
+			logger.NewField(logger.FieldIPAddress, ipAddress),
+			logger.NewField(logger.FieldUserAgent, userAgent),
+		)
+	}
+
 	resp, err := h.loginUseCase.Execute(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "login")
 	}
 
-	// Return success response
+	if errorMapper, ok := h.errorMapper.(*ErrorMapperImpl); ok {
+		log := errorMapper.logger.WithRequestID(requestID)
+		log.Info("Login request completed successfully",
+			logger.NewField(logger.FieldOperation, "login"),
+			logger.NewField("user_id", resp.UserID),
+			logger.NewField("email", resp.Email),
+			logger.NewField(logger.FieldIPAddress, ipAddress),
+		)
+	}
+
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "login", resp)
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
-// RefreshToken handles POST /auth/refresh
-// @Summary Refresh access token
-// @Description Refresh access token using refresh token
-// @Tags authentication
-// @Accept json
-// @Produce json
-// @Param request body dto.RefreshTokenRequest true "Refresh token"
-// @Success 200 {object} response.Response
-// @Failure 400 {object} response.Response
-// @Failure 401 {object} response.Response
-// @Failure 500 {object} response.Response
-// @Router /auth/refresh [post]
+// RefreshToken handles token refresh request
 func (h *AuthHandler) RefreshToken(c *fiber.Ctx) error {
+	requestID := c.Get("X-Request-ID", "")
+
 	var req dto.RefreshTokenRequest
 	if err := c.BodyParser(&req); err != nil {
-		resp := response.NewError[dto.AuthResponse](h.clock, fiber.StatusBadRequest, "refresh_token", domainerrors.PersianInvalidInput)
-		return c.Status(fiber.StatusBadRequest).JSON(resp)
+		return h.sendError(c, fiber.StatusBadRequest, "refresh_token", messages.Get(messages.CodeInvalidInput))
 	}
 
-	// Get IP and User-Agent
 	ipAddress := c.IP()
 	userAgent := c.Get("User-Agent")
 
-	// Execute use case
+	if errorMapper, ok := h.errorMapper.(*ErrorMapperImpl); ok {
+		log := errorMapper.logger.WithRequestID(requestID)
+		log.Info("Refresh token request received",
+			logger.NewField(logger.FieldOperation, "refresh_token"),
+			logger.NewField(logger.FieldIPAddress, ipAddress),
+			logger.NewField(logger.FieldUserAgent, userAgent),
+		)
+	}
+
 	resp, err := h.refreshUseCase.Execute(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "refresh_token")
 	}
 
-	// Return success response
+	if errorMapper, ok := h.errorMapper.(*ErrorMapperImpl); ok {
+		log := errorMapper.logger.WithRequestID(requestID)
+		log.Info("Refresh token request completed successfully",
+			logger.NewField(logger.FieldOperation, "refresh_token"),
+			logger.NewField("user_id", resp.UserID),
+			logger.NewField(logger.FieldIPAddress, ipAddress),
+		)
+	}
+
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "refresh_token", resp)
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
-// Logout handles POST /auth/logout
-// @Summary User logout
-// @Description Revoke user session
-// @Tags authentication
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param request body dto.LogoutRequest true "Logout request"
-// @Success 200 {object} response.Response
-// @Failure 400 {object} response.Response
-// @Failure 401 {object} response.Response
-// @Failure 500 {object} response.Response
-// @Router /auth/logout [post]
+// Logout handles user logout request
 func (h *AuthHandler) Logout(c *fiber.Ctx) error {
+	requestID := c.Get("X-Request-ID", "")
+
 	var req dto.LogoutRequest
 	if err := c.BodyParser(&req); err != nil {
-		resp := response.NewError[interface{}](h.clock, fiber.StatusBadRequest, "logout", domainerrors.PersianInvalidInput)
-		return c.Status(fiber.StatusBadRequest).JSON(resp)
+		return h.sendError(c, fiber.StatusBadRequest, "logout", messages.Get(messages.CodeInvalidInput))
 	}
 
-	// Get user ID from context (should be set by auth middleware)
 	userID := c.Locals("user_id")
 	if userID == nil {
-		resp := response.NewError[interface{}](h.clock, fiber.StatusUnauthorized, "logout", domainerrors.PersianUnauthorized)
-		return c.Status(fiber.StatusUnauthorized).JSON(resp)
+		return h.sendError(c, fiber.StatusUnauthorized, "logout", messages.Get(messages.CodeUnauthorized))
 	}
 
 	userIDStr, ok := userID.(string)
 	if !ok {
-		resp := response.NewError[interface{}](h.clock, fiber.StatusInternalServerError, "logout", domainerrors.PersianInternalError)
-		return c.Status(fiber.StatusInternalServerError).JSON(resp)
+		return h.sendError(c, fiber.StatusInternalServerError, "logout", messages.Get(messages.CodeInternalError))
 	}
 
-	// Get IP and User-Agent
 	ipAddress := c.IP()
 	userAgent := c.Get("User-Agent")
 
-	// Execute use case
+	if errorMapper, ok := h.errorMapper.(*ErrorMapperImpl); ok {
+		log := errorMapper.logger.WithRequestID(requestID)
+		log.Info("Logout request received",
+			logger.NewField(logger.FieldOperation, "logout"),
+			logger.NewField(logger.FieldUserID, userIDStr),
+			logger.NewField(logger.FieldIPAddress, ipAddress),
+			logger.NewField(logger.FieldUserAgent, userAgent),
+		)
+	}
+
 	err := h.logoutUseCase.Execute(c.Context(), userIDStr, req.RefreshToken, ipAddress, userAgent)
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "logout")
 	}
 
-	// Return success response
+	if errorMapper, ok := h.errorMapper.(*ErrorMapperImpl); ok {
+		log := errorMapper.logger.WithRequestID(requestID)
+		log.Info("Logout request completed successfully",
+			logger.NewField(logger.FieldOperation, "logout"),
+			logger.NewField(logger.FieldUserID, userIDStr),
+			logger.NewField(logger.FieldIPAddress, ipAddress),
+		)
+	}
+
 	var empty interface{}
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "logout", &empty)
+	emptyPtr := &empty
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "logout", emptyPtr)
 	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
+// sendError sends error response
+func (h *AuthHandler) sendError(c *fiber.Ctx, status int, operation string, message string) error {
+	resp := response.NewError[interface{}](h.clock, status, operation, message)
+	return c.Status(status).JSON(resp)
 }
