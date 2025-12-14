@@ -11,11 +11,13 @@ const messages = {
     loginSuccess: 'ورود با موفقیت انجام شد',
     logoutSuccess: 'خروج با موفقیت انجام شد',
     refreshSuccess: 'توکن با موفقیت تازه‌سازی شد',
+    getProfileSuccess: 'دریافت اطلاعات کاربر با موفقیت انجام شد',
     
     // Error messages
     loginFailed: 'ورود ناموفق بود',
     logoutFailed: 'خروج ناموفق بود',
     refreshFailed: 'تازه‌سازی توکن ناموفق بود',
+    getProfileFailed: 'دریافت اطلاعات کاربر ناموفق بود',
     error: 'خطا',
     processing: 'در حال پردازش...',
     refreshTokenRequired: 'توکن تازه‌سازی الزامی است',
@@ -51,6 +53,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Set up form handlers
     document.getElementById('loginForm').addEventListener('submit', handleLogin);
     document.getElementById('refreshForm').addEventListener('submit', handleRefresh);
+    document.getElementById('getProfileForm').addEventListener('submit', handleGetProfile);
     document.getElementById('logoutForm').addEventListener('submit', handleLogout);
     
     // Update API URL on change
@@ -113,6 +116,7 @@ async function handleLogin(e) {
                 document.getElementById('refreshToken').value = refreshToken;
                 document.getElementById('logoutToken').value = refreshToken;
                 document.getElementById('accessToken').value = accessToken;
+                document.getElementById('profileAccessToken').value = accessToken;
             }
             
             const message = getMessageFromResponse(data, messages.loginSuccess);
@@ -185,6 +189,7 @@ async function handleRefresh(e) {
                 document.getElementById('refreshToken').value = refreshToken;
                 document.getElementById('logoutToken').value = refreshToken;
                 document.getElementById('accessToken').value = accessToken;
+                document.getElementById('profileAccessToken').value = accessToken;
             }
             
             const message = getMessageFromResponse(data, messages.refreshSuccess);
@@ -196,6 +201,62 @@ async function handleRefresh(e) {
             `;
         } else {
             const message = getMessageFromResponse(data, messages.refreshFailed);
+            responseEl.innerHTML = `
+                <div class="response error">
+                    <h3>❌ ${message}</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        }
+    } catch (error) {
+        responseEl.innerHTML = `
+            <div class="response error">
+                <h3>❌ ${messages.error}</h3>
+                <pre>${error.message}</pre>
+            </div>
+        `;
+    }
+}
+
+// Handle Get Profile
+async function handleGetProfile(e) {
+    e.preventDefault();
+    const responseEl = document.getElementById('getProfileResponse');
+    responseEl.innerHTML = `<div class="response">${messages.processing}</div>`;
+    
+    const accessTokenValue = document.getElementById('profileAccessToken').value || accessToken;
+    
+    if (!accessTokenValue) {
+        responseEl.innerHTML = `
+            <div class="response error">
+                <h3>❌ ${messages.error}</h3>
+                <pre>Access token is required</pre>
+            </div>
+        `;
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${apiBaseUrl}/api/v1/auth/me`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${accessTokenValue}`
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.success) {
+            const message = getMessageFromResponse(data, messages.getProfileSuccess);
+            responseEl.innerHTML = `
+                <div class="response success">
+                    <h3>✅ ${message}</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        } else {
+            const message = getMessageFromResponse(data, messages.getProfileFailed);
             responseEl.innerHTML = `
                 <div class="response error">
                     <h3>❌ ${message}</h3>
@@ -292,6 +353,7 @@ function clearTokens() {
     document.getElementById('refreshToken').value = '';
     document.getElementById('logoutToken').value = '';
     document.getElementById('accessToken').value = '';
+    document.getElementById('profileAccessToken').value = '';
 }
 
 

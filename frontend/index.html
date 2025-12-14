@@ -220,9 +220,23 @@
             <div id="refreshResponse"></div>
         </div>
 
+        <!-- Get Profile Section -->
+        <div class="card">
+            <h2>3. Get Profile</h2>
+            <p style="color: #666; margin-bottom: 15px;">Get current user data using JWT token (no user ID needed)</p>
+            <form id="getProfileForm">
+                <div class="form-group">
+                    <label>Access Token (for Authorization):</label>
+                    <input type="text" id="profileAccessToken" placeholder="Paste access token here" required>
+                </div>
+                <button type="submit" class="btn">Get Profile</button>
+            </form>
+            <div id="getProfileResponse"></div>
+        </div>
+
         <!-- Logout Section -->
         <div class="card">
-            <h2>3. Logout</h2>
+            <h2>4. Logout</h2>
             <form id="logoutForm">
                 <div class="form-group">
                     <label>Refresh Token:</label>

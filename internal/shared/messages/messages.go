@@ -28,11 +28,12 @@ const (
 	CodeAlreadyExists = "ALREADY_EXISTS"
 
 	// Success messages
-	CodeLoginSuccess     = "SUCCESS_LOGIN"
-	CodeLogoutSuccess    = "SUCCESS_LOGOUT"
-	CodeRefreshSuccess   = "SUCCESS_REFRESH"
-	CodeRequestSuccess   = "SUCCESS_REQUEST"
-	CodeOperationSuccess = "SUCCESS_OPERATION"
+	CodeLoginSuccess      = "SUCCESS_LOGIN"
+	CodeLogoutSuccess     = "SUCCESS_LOGOUT"
+	CodeRefreshSuccess    = "SUCCESS_REFRESH"
+	CodeGetProfileSuccess = "SUCCESS_GET_PROFILE"
+	CodeRequestSuccess    = "SUCCESS_REQUEST"
+	CodeOperationSuccess  = "SUCCESS_OPERATION"
 
 	// Log messages
 	CodeLogRequestFailed = "LOG_REQUEST_FAILED"
@@ -66,11 +67,12 @@ var persianMessages = map[string]string{
 	CodeAlreadyExists: "قبلاً ثبت شده است",
 
 	// Success messages
-	CodeLoginSuccess:     "ورود با موفقیت انجام شد",
-	CodeLogoutSuccess:    "خروج با موفقیت انجام شد",
-	CodeRefreshSuccess:   "توکن با موفقیت تازه‌سازی شد",
-	CodeRequestSuccess:   "درخواست با موفقیت انجام شد",
-	CodeOperationSuccess: "عملیات با موفقیت انجام شد",
+	CodeLoginSuccess:      "ورود با موفقیت انجام شد",
+	CodeLogoutSuccess:     "خروج با موفقیت انجام شد",
+	CodeRefreshSuccess:    "توکن با موفقیت تازه‌سازی شد",
+	CodeGetProfileSuccess: "دریافت اطلاعات کاربر با موفقیت انجام شد",
+	CodeRequestSuccess:    "درخواست با موفقیت انجام شد",
+	CodeOperationSuccess:  "عملیات با موفقیت انجام شد",
 
 	// Log messages
 	CodeLogRequestFailed: "درخواست ناموفق",

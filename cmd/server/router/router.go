@@ -89,6 +89,7 @@ func setupHealthCheck(app *fiber.App, dbConn sqlserver.Connection) {
 //
 // Protected routes (requires valid JWT token):
 //
+//	GET  /api/v1/auth/me       - Get current user profile
 //	POST /api/v1/auth/logout   - User logout
 func setupAPIRoutes(app *fiber.App, deps *di.Dependencies) {
 	api := app.Group("/api/v1")
@@ -102,5 +103,6 @@ func setupAPIRoutes(app *fiber.App, deps *di.Dependencies) {
 	protected := api.Group("/auth",
 		deps.JWTMiddleware.RequireAuth(),              // Validates JWT token
 		deps.ActiveUserMiddleware.RequireActiveUser()) // Checks user is active
+	protected.Get("/me", deps.AuthHandler.GetProfile)  // Get current user profile
 	protected.Post("/logout", deps.AuthHandler.Logout) // Logout (revokes session)
 }

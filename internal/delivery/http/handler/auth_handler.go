@@ -2,6 +2,7 @@ package handler
 
 import (
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
 	"sso/internal/delivery/http/dto"
 	"sso/internal/shared/clock"
@@ -14,6 +15,7 @@ import (
 // It converts HTTP requests to service calls and formats responses
 type AuthHandler struct {
 	authService ports.AuthService
+	userService ports.UserService
 	clock       clock.Clock
 	errorMapper ErrorMapper
 }
@@ -21,11 +23,13 @@ type AuthHandler struct {
 // NewAuthHandler creates a new authentication handler
 func NewAuthHandler(
 	authService ports.AuthService,
+	userService ports.UserService,
 	clock clock.Clock,
 	errorMapper ErrorMapper,
 ) *AuthHandler {
 	return &AuthHandler{
 		authService: authService,
+		userService: userService,
 		clock:       clock,
 		errorMapper: errorMapper,
 	}
@@ -116,6 +120,48 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	emptyPtr := &empty
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "logout", emptyPtr)
 	successResp.AddMessage(messages.Get(messages.CodeLogoutSuccess))
+	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
+// GetProfile handles GET /api/v1/auth/me
+// It returns the current user's data based on JWT token
+func (h *AuthHandler) GetProfile(c *fiber.Ctx) error {
+	// Get user ID from JWT middleware (set by RequireAuth middleware)
+	userID := c.Locals("user_id")
+	if userID == nil {
+		return h.sendError(c, fiber.StatusUnauthorized, "get_profile", messages.Get(messages.CodeUnauthorized))
+	}
+
+	userIDStr, ok := userID.(string)
+	if !ok {
+		return h.sendError(c, fiber.StatusInternalServerError, "get_profile", messages.Get(messages.CodeInternalError))
+	}
+
+	// Parse UUID from string
+	userUUID, err := uuid.Parse(userIDStr)
+	if err != nil {
+		return h.sendError(c, fiber.StatusBadRequest, "get_profile", messages.Get(messages.CodeInvalidInput))
+	}
+
+	// Get user data from service
+	user, err := h.userService.GetByID(c.Context(), userUUID)
+	if err != nil {
+		return h.errorMapper.MapError(c, err, "get_profile")
+	}
+
+	// Convert entity to DTO
+	userResp := dto.UserResponse{
+		ID:          user.ID.String(),
+		Email:       user.Email,
+		IsActive:    user.IsActive,
+		LastLoginAt: user.LastLoginAt,
+		CreatedAt:   user.CreatedAt,
+		UpdatedAt:   user.UpdatedAt,
+	}
+
+	// Return success response
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "get_profile", &userResp)
+	successResp.AddMessage(messages.Get(messages.CodeGetProfileSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 

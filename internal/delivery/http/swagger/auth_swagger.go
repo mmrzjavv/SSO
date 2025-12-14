@@ -61,6 +61,17 @@ func Login() {}
 // @Router /auth/refresh [post]
 func RefreshToken() {}
 
+// UserResponse represents user data response DTO
+// @Description User profile data response
+type UserResponse struct {
+	ID          string  `json:"id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Email       string  `json:"email" example:"user@example.com"`
+	IsActive    bool    `json:"is_active" example:"true"`
+	LastLoginAt *string `json:"last_login_at,omitempty" example:"2025-12-13T16:34:14.617043+03:30"`
+	CreatedAt   string  `json:"created_at" example:"2025-12-13T16:34:14.617043+03:30"`
+	UpdatedAt   string  `json:"updated_at" example:"2025-12-13T16:34:14.617043+03:30"`
+}
+
 // Logout godoc
 // @Summary User logout
 // @Description Revoke user session
@@ -69,11 +80,9 @@ func RefreshToken() {}
 // @Produce json
 // @Security BearerAuth
 // @Param request body LogoutRequest true "Logout request"
-// @Success 200 {object} GlobalResponse[interface{}]
+// @Success 200 {object} ErrorResponse
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
 // @Router /auth/logout [post]
 func Logout() {}
-
-

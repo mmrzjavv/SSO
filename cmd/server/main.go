@@ -48,6 +48,7 @@ import (
 )
 
 type AuthResponseWrapper = response.Response[dto.AuthResponse]
+type UserResponseWrapper = response.Response[dto.UserResponse]
 type ErrorResponseWrapper = response.Response[interface{}]
 
 // @Summary User login
@@ -76,6 +77,19 @@ func SwaggerLogin() {}
 // @Failure 500 {object} ErrorResponseWrapper
 // @Router /api/v1/auth/refresh [post]
 func SwaggerRefreshToken() {}
+
+// @Summary Get current user profile
+// @Description Get current user data based on JWT token. No user ID needed - extracted from JWT token.
+// @Tags authentication
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} UserResponseWrapper "User profile data"
+// @Failure 401 {object} ErrorResponseWrapper "Unauthorized - invalid or missing token"
+// @Failure 404 {object} ErrorResponseWrapper "User not found"
+// @Failure 500 {object} ErrorResponseWrapper "Internal server error"
+// @Router /api/v1/auth/me [get]
+func SwaggerGetProfile() {}
 
 // @Summary User logout
 // @Description Revoke user session
