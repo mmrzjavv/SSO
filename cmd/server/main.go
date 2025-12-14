@@ -1,25 +1,4 @@
-//go:generate swag init -g main.go -o ../../internal/delivery/http/swagger/docs
-
 package main
-
-// @title           SSO Service API
-// @version         1.0
-// @description     Production-grade SSO service with Clean Architecture
-// @termsOfService  http://swagger.io/terms/
-
-// @contact.name   API Support
-// @contact.email  support@example.com
-
-// @license.name  Apache 2.0
-// @license.url   http://www.apache.org/licenses/LICENSE-2.0.html
-
-// @host      localhost:8080
-// @BasePath  /api/v1
-
-// @securityDefinitions.apikey BearerAuth
-// @in header
-// @name Authorization
-// @description Type "Bearer" followed by a space and JWT token.
 
 import (
 	"crypto/rand"
@@ -28,9 +7,6 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
-
-	_ "sso/internal/delivery/http/swagger"
-	_ "sso/internal/delivery/http/swagger/docs"
 
 	"sso/cmd/server/config"
 	"sso/cmd/server/di"
@@ -41,69 +17,9 @@ import (
 	"sso/cmd/server/router"
 	"sso/cmd/server/server"
 
-	"sso/internal/delivery/http/dto"
 	"sso/internal/infrastructure/security"
 	sharedlogger "sso/internal/shared/logger"
-	"sso/internal/shared/response"
 )
-
-type AuthResponseWrapper = response.Response[dto.AuthResponse]
-type UserResponseWrapper = response.Response[dto.UserResponse]
-type ErrorResponseWrapper = response.Response[interface{}]
-
-// @Summary User login
-// @Description Authenticate user with email and password
-// @Tags authentication
-// @Accept json
-// @Produce json
-// @Param request body dto.LoginRequest true "Login credentials"
-// @Success 200 {object} AuthResponseWrapper
-// @Failure 400 {object} ErrorResponseWrapper
-// @Failure 401 {object} ErrorResponseWrapper
-// @Failure 403 {object} ErrorResponseWrapper
-// @Failure 500 {object} ErrorResponseWrapper
-// @Router /api/v1/auth/login [post]
-func SwaggerLogin() {}
-
-// @Summary Refresh access token
-// @Description Refresh access token using refresh token
-// @Tags authentication
-// @Accept json
-// @Produce json
-// @Param request body dto.RefreshTokenRequest true "Refresh token"
-// @Success 200 {object} AuthResponseWrapper
-// @Failure 400 {object} ErrorResponseWrapper
-// @Failure 401 {object} ErrorResponseWrapper
-// @Failure 500 {object} ErrorResponseWrapper
-// @Router /api/v1/auth/refresh [post]
-func SwaggerRefreshToken() {}
-
-// @Summary Get current user profile
-// @Description Get current user data based on JWT token. No user ID needed - extracted from JWT token.
-// @Tags authentication
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Success 200 {object} UserResponseWrapper "User profile data"
-// @Failure 401 {object} ErrorResponseWrapper "Unauthorized - invalid or missing token"
-// @Failure 404 {object} ErrorResponseWrapper "User not found"
-// @Failure 500 {object} ErrorResponseWrapper "Internal server error"
-// @Router /api/v1/auth/me [get]
-func SwaggerGetProfile() {}
-
-// @Summary User logout
-// @Description Revoke user session
-// @Tags authentication
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param request body dto.LogoutRequest true "Logout request"
-// @Success 200 {object} ErrorResponseWrapper
-// @Failure 400 {object} ErrorResponseWrapper
-// @Failure 401 {object} ErrorResponseWrapper
-// @Failure 500 {object} ErrorResponseWrapper
-// @Router /api/v1/auth/logout [post]
-func SwaggerLogout() {}
 
 // main is the entry point of the SSO service
 // It initializes all components in this order:
@@ -198,7 +114,7 @@ func main() {
 		AppName: "SSO Service",
 	})
 	middleware.Setup(app, deps)     // Add middleware (JWT auth, request ID, etc.)
-	router.Setup(app, deps, dbConn) // Add routes (login, refresh, logout, health, swagger)
+	router.Setup(app, deps, dbConn) // Add routes (login, refresh, logout, health)
 	logger.Info("Server configured")
 
 	// Step 8: Start the HTTP server

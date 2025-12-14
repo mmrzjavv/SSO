@@ -25,12 +25,7 @@ The server will:
 - Login with: `test@example.com` / `Test1234!`
 - Test all endpoints through the UI
 
-**Option B: Use Swagger**
-- Open: `http://localhost:8080/swagger`
-- Interactive API testing interface
-- Test endpoints directly
-
-**Option C: Use Test Script**
+**Option B: Use Test Script**
 ```powershell
 .\test-app.ps1
 ```
@@ -38,7 +33,6 @@ The server will:
 ## URLs
 
 - **Frontend**: http://localhost:8080
-- **Swagger UI**: http://localhost:8080/swagger
 - **Health Check**: http://localhost:8080/health
 - **API Base**: http://localhost:8080/api/v1
 
@@ -78,4 +72,5 @@ Invoke-RestMethod -Uri "http://localhost:8080/health"
 $body = '{"email":"test@example.com","password":"Test1234!"}'
 Invoke-WebRequest -Uri "http://localhost:8080/api/v1/auth/login" -Method Post -Body $body -ContentType "application/json"
 ```
+
 

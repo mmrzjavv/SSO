@@ -1,11 +1,7 @@
 package router
 
 import (
-	"os"
-	"path/filepath"
-
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/swagger"
 
 	"sso/cmd/server/di"
 	"sso/internal/infrastructure/persistence/sqlserver"
@@ -13,56 +9,13 @@ import (
 
 // Setup configures all HTTP routes for the application
 // It sets up:
-// - Swagger API documentation
 // - Health check endpoint
 // - Authentication API routes (login, refresh, logout)
 // - Static frontend files
 func Setup(app *fiber.App, deps *di.Dependencies, dbConn sqlserver.Connection) {
-	setupSwagger(app)             // API documentation at /swagger
 	setupHealthCheck(app, dbConn) // Health check at /health
 	setupAPIRoutes(app, deps)     // Auth routes at /api/v1/auth/*
 	app.Static("/", "./frontend") // Serve frontend files
-}
-
-// setupSwagger configures Swagger API documentation endpoints
-// Access documentation at /swagger
-func setupSwagger(app *fiber.App) {
-	swaggerPath := findSwaggerFile()
-
-	app.Get("/swagger/doc.json", func(c *fiber.Ctx) error {
-		c.Set("Content-Type", "application/json")
-		if swaggerPath != "" {
-			return c.SendFile(swaggerPath)
-		}
-		return c.Status(404).JSON(fiber.Map{"error": "Swagger documentation not found"})
-	})
-	app.Get("/swagger/*", swagger.HandlerDefault)
-	app.Get("/swagger", func(c *fiber.Ctx) error {
-		return c.Redirect("/swagger/index.html")
-	})
-}
-
-// findSwaggerFile finds the path to swagger.json file
-func findSwaggerFile() string {
-	execPath, _ := os.Executable()
-	execDir := filepath.Dir(execPath)
-
-	paths := []string{
-		filepath.Join(execDir, "internal", "delivery", "http", "swagger", "docs", "swagger.json"),
-		filepath.Join(execDir, "..", "..", "internal", "delivery", "http", "swagger", "docs", "swagger.json"),
-		filepath.Join(".", "internal", "delivery", "http", "swagger", "docs", "swagger.json"),
-		filepath.Join("..", "..", "internal", "delivery", "http", "swagger", "docs", "swagger.json"),
-	}
-
-	for _, path := range paths {
-		absPath, _ := filepath.Abs(path)
-		if _, err := os.Stat(absPath); err == nil {
-			return absPath
-		}
-	}
-
-	wd, _ := os.Getwd()
-	return filepath.Join(wd, "internal", "delivery", "http", "swagger", "docs", "swagger.json")
 }
 
 // setupHealthCheck adds a health check endpoint at /health

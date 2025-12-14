@@ -19,9 +19,6 @@ func Start(app *fiber.App, port string, appLogger *logger.SimpleLogger) error {
 	appLogger.Info("SSO service starting...",
 		sharedlogger.NewField("port", port),
 	)
-	appLogger.Info("Swagger UI available",
-		sharedlogger.NewField("url", fmt.Sprintf("http://localhost:%s/swagger", port)),
-	)
 
 	errChan := make(chan error, 1)
 	go func() {

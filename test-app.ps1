@@ -109,5 +109,3 @@ Write-Host "=== Test Complete ===" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Access:" -ForegroundColor Yellow
 Write-Host "   Frontend: $baseUrl" -ForegroundColor White
-$swaggerUrl = "$baseUrl/swagger"
-Write-Host "   Swagger: $swaggerUrl" -ForegroundColor White
