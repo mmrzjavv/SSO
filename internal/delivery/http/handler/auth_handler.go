@@ -186,7 +186,7 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 
 	// Return success response
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "register", resp)
-	successResp.AddMessage("OTP code sent successfully to your mobile number")
+	successResp.AddMessage(messages.Get(messages.CodeOTPSentSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
@@ -211,7 +211,7 @@ func (h *AuthHandler) VerifyOTP(c *fiber.Ctx) error {
 
 	// Return success response
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "verify_otp", resp)
-	successResp.AddMessage("User registered successfully")
+	successResp.AddMessage(messages.Get(messages.CodeUserRegisteredSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
@@ -236,7 +236,7 @@ func (h *AuthHandler) SendOTPForLogin(c *fiber.Ctx) error {
 
 	// Return success response
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "send_otp", resp)
-	successResp.AddMessage("OTP code sent successfully to your mobile number")
+	successResp.AddMessage(messages.Get(messages.CodeOTPSentSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 

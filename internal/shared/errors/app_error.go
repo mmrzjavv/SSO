@@ -105,6 +105,12 @@ func ConvertDomainErrorToAppError(domainErr *DomainError) *AppError {
 			persianMsg = msgBuilder.Get(messages.CodeInvalidCredentials)
 		} else if strings.Contains(domainErr.Message, "token") {
 			persianMsg = msgBuilder.Get(messages.CodeTokenInvalid)
+		} else if strings.Contains(domainErr.Message, "OTP") || strings.Contains(domainErr.Message, "otp") {
+			if strings.Contains(domainErr.Message, "expired") {
+				persianMsg = msgBuilder.Get(messages.CodeExpiredOTP)
+			} else {
+				persianMsg = msgBuilder.Get(messages.CodeInvalidOTP)
+			}
 		}
 	case ErrCodeForbidden:
 		if strings.Contains(domainErr.Message, "inactive") {
@@ -115,6 +121,10 @@ func ConvertDomainErrorToAppError(domainErr *DomainError) *AppError {
 			persianMsg = msgBuilder.Get(messages.CodeUserNotFound)
 		} else if strings.Contains(domainErr.Message, "session") {
 			persianMsg = msgBuilder.Get(messages.CodeSessionNotFound)
+		}
+	case ErrCodeAlreadyExists:
+		if strings.Contains(domainErr.Message, "mobile number") || strings.Contains(domainErr.Message, "user") {
+			persianMsg = msgBuilder.Get(messages.CodeUserAlreadyExists)
 		}
 	}
 

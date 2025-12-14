@@ -10,6 +10,8 @@ const (
 	CodeUnauthorized       = "AUTH_UNAUTHORIZED"
 	CodeMissingAuthHeader  = "AUTH_MISSING_HEADER"
 	CodeInvalidAuthFormat  = "AUTH_INVALID_FORMAT"
+	CodeInvalidOTP         = "AUTH_INVALID_OTP"
+	CodeExpiredOTP          = "AUTH_EXPIRED_OTP"
 
 	// Validation errors
 	CodeInvalidInput    = "VALIDATION_INVALID_INPUT"
@@ -25,7 +27,8 @@ const (
 	CodeDatabaseError = "DATABASE_ERROR"
 
 	// Conflict errors
-	CodeAlreadyExists = "ALREADY_EXISTS"
+	CodeAlreadyExists        = "ALREADY_EXISTS"
+	CodeUserAlreadyExists    = "USER_ALREADY_EXISTS"
 
 	// Success messages
 	CodeLoginSuccess              = "SUCCESS_LOGIN"
@@ -36,6 +39,8 @@ const (
 	CodeOperationSuccess          = "SUCCESS_OPERATION"
 	CodeChangePasswordSuccess     = "SUCCESS_CHANGE_PASSWORD"
 	CodeAdminChangePasswordSuccess = "SUCCESS_ADMIN_CHANGE_PASSWORD"
+	CodeOTPSentSuccess            = "SUCCESS_OTP_SENT"
+	CodeUserRegisteredSuccess     = "SUCCESS_USER_REGISTERED"
 
 	// Log messages
 	CodeLogRequestFailed = "LOG_REQUEST_FAILED"
@@ -44,39 +49,44 @@ const (
 // Persian messages map
 var persianMessages = map[string]string{
 	// Authentication errors
-	CodeInvalidCredentials: "نام کاربری یا رمز عبور اشتباه است",
+	CodeInvalidCredentials: "شماره موبایل یا رمز عبور اشتباه است",
 	CodeUserInactive:       "حساب کاربری شما غیرفعال است",
-	CodeTokenInvalid:       "توکن معتبر نیست",
-	CodeTokenExpired:       "توکن منقضی شده است",
-	CodeUnauthorized:       "دسترسی غیرمجاز",
-	CodeMissingAuthHeader:  "هدر احراز هویت یافت نشد",
-	CodeInvalidAuthFormat:  "فرمت هدر احراز هویت نامعتبر است",
+	CodeTokenInvalid:       "توکن احراز هویت معتبر نیست. لطفاً دوباره وارد شوید",
+	CodeTokenExpired:       "توکن احراز هویت منقضی شده است. لطفاً دوباره وارد شوید",
+	CodeUnauthorized:       "برای دسترسی به این بخش، لطفاً وارد حساب کاربری خود شوید",
+	CodeMissingAuthHeader:  "لطفاً ابتدا وارد حساب کاربری خود شوید",
+	CodeInvalidAuthFormat:  "فرمت توکن احراز هویت نامعتبر است. لطفاً دوباره وارد شوید",
+	CodeInvalidOTP:          "کد تایید وارد شده اشتباه است. لطفاً کد صحیح را وارد کنید",
+	CodeExpiredOTP:          "کد تایید منقضی شده است. لطفاً کد جدید درخواست کنید",
 
 	// Validation errors
-	CodeInvalidInput:    "ورودی نامعتبر است",
-	CodeValidationError: "خطا در اعتبارسنجی داده‌ها",
+	CodeInvalidInput:    "اطلاعات ارسالی نامعتبر است. لطفاً تمام فیلدهای الزامی را به درستی پر کنید",
+	CodeValidationError: "خطا در اعتبارسنجی اطلاعات. لطفاً اطلاعات را بررسی و دوباره تلاش کنید",
 
 	// Not found errors
-	CodeNotFound:        "یافت نشد",
-	CodeUserNotFound:    "کاربر یافت نشد",
-	CodeSessionNotFound: "جلسه یافت نشد",
+	CodeNotFound:        "مورد درخواستی یافت نشد",
+	CodeUserNotFound:    "کاربری با این مشخصات یافت نشد",
+	CodeSessionNotFound: "نشست کاربری یافت نشد. لطفاً دوباره وارد شوید",
 
 	// Internal errors
-	CodeInternalError: "خطای داخلی سرور",
-	CodeDatabaseError: "خطا در ارتباط با پایگاه داده",
+	CodeInternalError: "خطای داخلی سرور رخ داده است. لطفاً بعداً تلاش کنید",
+	CodeDatabaseError: "خطا در ارتباط با پایگاه داده. لطفاً بعداً تلاش کنید",
 
 	// Conflict errors
-	CodeAlreadyExists: "قبلاً ثبت شده است",
+	CodeAlreadyExists:     "این مورد قبلاً در سیستم ثبت شده است",
+	CodeUserAlreadyExists: "کاربری با این شماره موبایل قبلاً در سیستم ثبت شده است. لطفاً وارد شوید",
 
 	// Success messages
-	CodeLoginSuccess:               "ورود با موفقیت انجام شد",
-	CodeLogoutSuccess:              "خروج با موفقیت انجام شد",
-	CodeRefreshSuccess:             "توکن با موفقیت تازه‌سازی شد",
-	CodeGetProfileSuccess:          "دریافت اطلاعات کاربر با موفقیت انجام شد",
-	CodeRequestSuccess:             "درخواست با موفقیت انجام شد",
+	CodeLoginSuccess:               "ورود به حساب کاربری با موفقیت انجام شد",
+	CodeLogoutSuccess:              "خروج از حساب کاربری با موفقیت انجام شد",
+	CodeRefreshSuccess:             "توکن احراز هویت با موفقیت تازه‌سازی شد",
+	CodeGetProfileSuccess:          "اطلاعات حساب کاربری با موفقیت دریافت شد",
+	CodeRequestSuccess:             "درخواست شما با موفقیت انجام شد",
 	CodeOperationSuccess:           "عملیات با موفقیت انجام شد",
-	CodeChangePasswordSuccess:      "رمز عبور با موفقیت تغییر یافت",
+	CodeChangePasswordSuccess:      "رمز عبور شما با موفقیت تغییر یافت",
 	CodeAdminChangePasswordSuccess: "رمز عبور کاربر با موفقیت تغییر یافت",
+	CodeOTPSentSuccess:              "کد تایید ۶ رقمی به شماره موبایل شما ارسال شد. لطفاً کد را وارد کنید",
+	CodeUserRegisteredSuccess:      "ثبت‌نام شما با موفقیت انجام شد. اکنون می‌توانید وارد شوید",
 
 	// Log messages
 	CodeLogRequestFailed: "درخواست ناموفق",

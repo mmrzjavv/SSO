@@ -78,7 +78,7 @@ func Load() *Config {
 			Port: getEnv("PORT", "8080"),
 		},
 		Redis: RedisConfig{
-			Address:  getEnv("REDIS_ADDRESS", "localhost:6379"),
+			Address:  getEnv("REDIS_ADDRESS", "127.0.0.1:16379"),
 			Password: os.Getenv("REDIS_PASSWORD"),
 			DB:       getEnvInt("REDIS_DB", 0),
 		},

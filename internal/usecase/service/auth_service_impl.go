@@ -362,7 +362,7 @@ func (s *AuthServiceImpl) Register(ctx context.Context, req dto.RegisterRequest,
 
 	// Step 5: Return success response
 	return &dto.RegisterResponse{
-		Message:      "OTP code sent successfully",
+		Message:      "کد تایید ۶ رقمی به شماره موبایل شما ارسال شد. لطفاً کد را وارد کنید",
 		MobileNumber: req.MobileNumber,
 	}, nil
 }
@@ -459,7 +459,7 @@ func (s *AuthServiceImpl) VerifyOTP(ctx context.Context, req dto.VerifyOTPReques
 
 	// Step 6: Return success response
 	return &dto.VerifyOTPResponse{
-		Message:      "User registered successfully",
+		Message:      "ثبت‌نام شما با موفقیت انجام شد. اکنون می‌توانید وارد شوید",
 		UserID:       userID.String(),
 		MobileNumber: mobileNumber,
 	}, nil
@@ -674,7 +674,7 @@ func (s *AuthServiceImpl) SendOTPForLogin(ctx context.Context, req dto.SendOTPFo
 
 	// Step 6: Return success response
 	return &dto.SendOTPForLoginResponse{
-		Message:      "OTP code sent successfully",
+		Message:      "کد تایید ۶ رقمی به شماره موبایل شما ارسال شد. لطفاً کد را وارد کنید",
 		MobileNumber: req.MobileNumber,
 	}, nil
 }
