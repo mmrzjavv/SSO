@@ -13,6 +13,23 @@ import (
 	"sso/internal/domain/entity"
 )
 
+// runAsync executes a function in the background (Goroutine).
+// It acts as a "Fire-and-Forget" wrapper.
+// Usage: runAsync(func() { ... })
+func runAsync(task func()) {
+	go func() {
+		// Recover helps prevent the server from crashing if the background task fails
+		defer func() {
+			if r := recover(); r != nil {
+				// In production, you would log this error properly
+				fmt.Printf("⚠️ Background task panic: %v\n", r)
+			}
+		}()
+
+		task()
+	}()
+}
+
 // hashToken hashes a token using SHA256 (deterministic, for database lookup)
 func hashToken(token string) string {
 	hash := sha256.Sum256([]byte(token))
@@ -95,4 +112,3 @@ func getOptionalStringField(data map[string]interface{}, key string) *string {
 
 	return &strValue
 }
-

@@ -51,11 +51,11 @@ import (
 	"sso/internal/domain"
 	"sso/internal/domain/entity"
 	"sso/internal/domain/repository"
-	domainerrors "sso/internal/shared/errors"
 	"sso/internal/infrastructure/audit"
 	"sso/internal/infrastructure/http"
 	"sso/internal/infrastructure/persistence/sqlserver"
 	"sso/internal/infrastructure/security"
+	domainerrors "sso/internal/shared/errors"
 	"sso/internal/usecase/ports"
 )
 
@@ -70,9 +70,9 @@ const (
 	accessTokenExpiresIn   = 900 // seconds (15 minutes)
 
 	// OTP configuration
-	otpLength        = 6
-	otpExpiration    = 5 * time.Minute
-	otpKeyPrefix     = "otp"
+	otpLength             = 6
+	otpExpiration         = 5 * time.Minute
+	otpKeyPrefix          = "otp"
 	registerDataKeyPrefix = "register:data"
 
 	// Date format
@@ -82,8 +82,8 @@ const (
 	tokenTypeBearer = "Bearer"
 
 	// SMS API status codes
-	smsHTTPStatusOK     = 200
-	smsStatusSuccess    = 1
+	smsHTTPStatusOK           = 200
+	smsStatusSuccess          = 1
 	smsStatusTemplateNotFound = 113
 )
 
@@ -134,7 +134,7 @@ func NewAuthService(
 		jwtIssuer:      jwtIssuer,
 		jwtAudience:    jwtAudience,
 		smsAPIKey:      smsAPIKey,
-		smsUsername:     smsUsername,
+		smsUsername:    smsUsername,
 		smsLineNumber:  smsLineNumber,
 		smsTemplateID:  smsTemplateID,
 		smsAPIBaseURL:  smsAPIBaseURL,
@@ -150,26 +150,38 @@ func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest, ipAddress
 	// Find user by mobile number
 	user, err := s.userRepo.GetByMobileNumber(req.MobileNumber)
 	if err != nil {
-		s.logLoginEvent(ctx, uuid.Nil, false, ipAddress, userAgent, "User not found")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), uuid.Nil, false, ipAddress, userAgent, "User not found")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid credentials")
 	}
 
 	// Check if user is active
 	if !user.IsActive {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, "User account is inactive")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "User account is inactive")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeForbidden, "User account is inactive")
 	}
 
 	// Verify password
 	if !s.passwordHasher.Verify(user.PasswordHash, req.Password) {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, "Invalid password")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "Invalid password")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid credentials")
 	}
 
 	// Generate tokens
 	accessToken, refreshToken, err := s.generateTokens(user)
 	if err != nil {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to generate tokens: %v", err))
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to generate tokens: %v", err))
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to generate tokens", err)
 	}
 
@@ -177,12 +189,18 @@ func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest, ipAddress
 	now := time.Now()
 	expiresAt := now.Add(refreshTokenExpiration)
 	if err := s.createSession(user.ID, refreshToken, expiresAt, ipAddress, userAgent); err != nil {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to create session: %v", err))
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to create session: %v", err))
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to create session", err)
 	}
 
-	// Log successful login
-	s.logLoginEvent(ctx, user.ID, true, ipAddress, userAgent, "")
+	// Log successful login asynchronously (fire-and-forget)
+	// We do this in the background so the user gets an instant response
+	runAsync(func() {
+		s.logLoginEvent(context.Background(), user.ID, true, ipAddress, userAgent, "")
+	})
 
 	accessTokenExpiresAt := now.Add(accessTokenExpiration)
 
@@ -204,20 +222,29 @@ func (s *AuthService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 	// Validate refresh token
 	claims, err := s.jwtService.Verify(req.RefreshToken)
 	if err != nil {
-		s.logTokenRefreshEvent(ctx, uuid.Nil, false, ipAddress, userAgent, "Invalid refresh token")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), uuid.Nil, false, ipAddress, userAgent, "Invalid refresh token")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid refresh token")
 	}
 
 	userID := claims.UserClaims.ID
 	if userID == uuid.Nil {
-		s.logTokenRefreshEvent(ctx, uuid.Nil, false, ipAddress, userAgent, "Invalid user ID in token")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), uuid.Nil, false, ipAddress, userAgent, "Invalid user ID in token")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeInvalidInput, "Invalid user ID in token")
 	}
 
 	// Check expiration
 	now := time.Now()
 	if now.After(claims.ExpiresAt) {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, "Refresh token expired")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, "Refresh token expired")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Refresh token expired")
 	}
 
@@ -225,52 +252,79 @@ func (s *AuthService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 	refreshTokenHash := hashToken(req.RefreshToken)
 	session, err := s.sessionRepo.GetByRefreshTokenHash(refreshTokenHash)
 	if err != nil {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, "Session not found")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, "Session not found")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Session not found or invalid")
 	}
 
 	// Check if session is expired or revoked
 	if now.After(session.ExpiresAt) {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, "Session expired")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, "Session expired")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Session expired")
 	}
 	if session.RevokedAt != nil {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, "Session revoked")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, "Session revoked")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Session revoked")
 	}
 
 	// Get user and verify they're still active
 	user, err := s.userRepo.GetByID(userID)
 	if err != nil {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, "User not found")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, "User not found")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeNotFound, "User not found")
 	}
 
 	if !user.IsActive {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, "User account is inactive")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, "User account is inactive")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeForbidden, "User account is inactive")
 	}
 
 	// Generate new tokens
 	accessToken, refreshToken, err := s.generateTokens(user)
 	if err != nil {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, fmt.Sprintf("Failed to generate tokens: %v", err))
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, fmt.Sprintf("Failed to generate tokens: %v", err))
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to generate tokens", err)
 	}
 
 	// Revoke old session and create new one
 	if err := s.sessionRepo.RevokeByID(session.ID); err != nil {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, fmt.Sprintf("Failed to revoke old session: %v", err))
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, fmt.Sprintf("Failed to revoke old session: %v", err))
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to revoke old session", err)
 	}
 	expiresAt := now.Add(refreshTokenExpiration)
 	if err := s.createSession(user.ID, refreshToken, expiresAt, ipAddress, userAgent); err != nil {
-		s.logTokenRefreshEvent(ctx, userID, false, ipAddress, userAgent, fmt.Sprintf("Failed to create session: %v", err))
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logTokenRefreshEvent(context.Background(), userID, false, ipAddress, userAgent, fmt.Sprintf("Failed to create session: %v", err))
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to create session", err)
 	}
 
-	// Log successful refresh
-	s.logTokenRefreshEvent(ctx, userID, true, ipAddress, userAgent, "")
+	// Log successful refresh asynchronously (fire-and-forget)
+	// We do this in the background so the user gets an instant response
+	runAsync(func() {
+		s.logTokenRefreshEvent(context.Background(), userID, true, ipAddress, userAgent, "")
+	})
 
 	accessTokenExpiresAt := now.Add(accessTokenExpiration)
 
@@ -291,7 +345,10 @@ func (s *AuthService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 func (s *AuthService) Logout(ctx context.Context, userIDStr, refreshToken, ipAddress, userAgent string) error {
 	userID, err := uuid.Parse(userIDStr)
 	if err != nil {
-		s.logLogoutEvent(ctx, uuid.Nil, ipAddress, userAgent)
+		// Log asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLogoutEvent(context.Background(), uuid.Nil, ipAddress, userAgent)
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeInvalidInput, "Invalid user ID")
 	}
 
@@ -300,23 +357,36 @@ func (s *AuthService) Logout(ctx context.Context, userIDStr, refreshToken, ipAdd
 	session, err := s.sessionRepo.GetByRefreshTokenHash(refreshTokenHash)
 	if err != nil {
 		// Session not found, but we'll still return success for idempotency
-		s.logLogoutEvent(ctx, userID, ipAddress, userAgent)
+		// Log asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLogoutEvent(context.Background(), userID, ipAddress, userAgent)
+		})
 		return nil
 	}
 
 	// Verify session belongs to user
 	if session.UserID != userID {
-		s.logLogoutEvent(ctx, userID, ipAddress, userAgent)
+		// Log asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLogoutEvent(context.Background(), userID, ipAddress, userAgent)
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeForbidden, "Session does not belong to user")
 	}
 
 	// Revoke session
 	if err := s.sessionRepo.RevokeByID(session.ID); err != nil {
-		s.logLogoutEvent(ctx, userID, ipAddress, userAgent)
+		// Log asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLogoutEvent(context.Background(), userID, ipAddress, userAgent)
+		})
 		return err
 	}
 
-	s.logLogoutEvent(ctx, userID, ipAddress, userAgent)
+	// Log successful logout asynchronously (fire-and-forget)
+	// We do this in the background so the user gets an instant response
+	runAsync(func() {
+		s.logLogoutEvent(context.Background(), userID, ipAddress, userAgent)
+	})
 	return nil
 }
 
@@ -372,11 +442,14 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, ipA
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to store registration data", err)
 	}
 
-	// Send OTP via SMS
+	// Send OTP via SMS asynchronously (fire-and-forget)
+	// We send the SMS in the background so the user gets an instant response.
+	// Note: We use context.Background() because the request context 'ctx' dies
+	// when we return the response to the user.
 	if s.smsTemplateID > 0 {
-		if err := s.sendVerifySMS(ctx, req.MobileNumber, otpCode); err != nil {
-			return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to send SMS", err)
-		}
+		runAsync(func() {
+			_ = s.sendVerifySMS(context.Background(), req.MobileNumber, otpCode)
+		})
 	}
 
 	return &dto.RegisterResponse{
@@ -463,15 +536,18 @@ func (s *AuthService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, i
 	if err := s.redisService.DeleteMultiple(ctx, otpKey, registrationDataKey); err != nil {
 		// Log error but don't fail the registration (data is already created)
 		// This is a cleanup operation, not critical to the registration success
-		_ = s.auditLogger.LogEvent(ctx, audit.AuditEvent{
-			ID:        uuid.New(),
-			Action:    "verify_otp",
-			Resource:  "auth",
-			Success:   true,
-			IPAddress: ipAddress,
-			UserAgent: userAgent,
-			Error:     fmt.Sprintf("Failed to cleanup Redis keys after registration: %v", err),
-			Timestamp: time.Now(),
+		// We do this in the background so the user gets an instant response
+		runAsync(func() {
+			_ = s.auditLogger.LogEvent(context.Background(), audit.AuditEvent{
+				ID:        uuid.New(),
+				Action:    "verify_otp",
+				Resource:  "auth",
+				Success:   true,
+				IPAddress: ipAddress,
+				UserAgent: userAgent,
+				Error:     fmt.Sprintf("Failed to cleanup Redis keys after registration: %v", err),
+				Timestamp: time.Now(),
+			})
 		})
 	}
 
@@ -487,13 +563,19 @@ func (s *AuthService) SendOTPForLogin(ctx context.Context, req dto.SendOTPForLog
 	// Find user by mobile number
 	user, err := s.userRepo.GetByMobileNumber(req.MobileNumber)
 	if err != nil {
-		s.logLoginEvent(ctx, uuid.Nil, false, ipAddress, userAgent, "User not found for OTP login")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), uuid.Nil, false, ipAddress, userAgent, "User not found for OTP login")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeNotFound, "User not found")
 	}
 
 	// Check if user account is active
 	if !user.IsActive {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, "User account is inactive for OTP login")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "User account is inactive for OTP login")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeForbidden, "User account is inactive")
 	}
 
@@ -503,16 +585,27 @@ func (s *AuthService) SendOTPForLogin(ctx context.Context, req dto.SendOTPForLog
 	// Store OTP in Redis
 	otpKey := fmt.Sprintf("%s:login:%s", otpKeyPrefix, req.MobileNumber)
 	if err := s.redisService.SetWithExpiry(ctx, otpKey, otpCode, otpExpiration); err != nil {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, "Failed to store OTP for login")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "Failed to store OTP for login")
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to store OTP", err)
 	}
 
-	// Send OTP via SMS
+	// Send OTP via SMS asynchronously (fire-and-forget)
+	// We send the SMS in the background so the user gets an instant response.
+	// Note: We use context.Background() because the request context 'ctx' dies
+	// when we return the response to the user.
 	if s.smsTemplateID > 0 {
-		if err := s.sendVerifySMS(ctx, req.MobileNumber, otpCode); err != nil {
-			s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to send OTP SMS: %v", err))
-			return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to send SMS", err)
-		}
+		runAsync(func() {
+			// If SMS fails, we log it but don't fail the request (OTP is already stored in Redis)
+			if err := s.sendVerifySMS(context.Background(), req.MobileNumber, otpCode); err != nil {
+				// Log SMS failure asynchronously
+				runAsync(func() {
+					s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to send OTP SMS: %v", err))
+				})
+			}
+		})
 	}
 
 	return &dto.SendOTPForLoginResponse{
@@ -526,13 +619,19 @@ func (s *AuthService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 	// Find user by mobile number
 	user, err := s.userRepo.GetByMobileNumber(req.MobileNumber)
 	if err != nil {
-		s.logLoginEvent(ctx, uuid.Nil, false, ipAddress, userAgent, "User not found for OTP login")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), uuid.Nil, false, ipAddress, userAgent, "User not found for OTP login")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid credentials")
 	}
 
 	// Check if user account is active
 	if !user.IsActive {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, "User account is inactive for OTP login")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "User account is inactive for OTP login")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeForbidden, "User account is inactive")
 	}
 
@@ -540,20 +639,29 @@ func (s *AuthService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 	otpKey := fmt.Sprintf("%s:login:%s", otpKeyPrefix, req.MobileNumber)
 	storedOTP, err := s.redisService.Get(ctx, otpKey)
 	if err != nil {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, "Invalid or expired OTP code")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "Invalid or expired OTP code")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid or expired OTP code")
 	}
 
 	// Verify OTP code matches
 	if storedOTP != req.OTPCode {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, "Invalid OTP code")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "Invalid OTP code")
+		})
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid OTP code")
 	}
 
 	// Generate tokens
 	accessToken, refreshToken, err := s.generateTokens(user)
 	if err != nil {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to generate tokens: %v", err))
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to generate tokens: %v", err))
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to generate tokens", err)
 	}
 
@@ -561,26 +669,35 @@ func (s *AuthService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 	now := time.Now()
 	expiresAt := now.Add(refreshTokenExpiration)
 	if err := s.createSession(user.ID, refreshToken, expiresAt, ipAddress, userAgent); err != nil {
-		s.logLoginEvent(ctx, user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to create session: %v", err))
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, fmt.Sprintf("Failed to create session: %v", err))
+		})
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to create session", err)
 	}
 
 	// Delete OTP from Redis (best effort - don't fail login if cleanup fails)
 	if err := s.redisService.Delete(ctx, otpKey); err != nil {
-		_ = s.auditLogger.LogEvent(ctx, audit.AuditEvent{
-			ID:        uuid.New(),
-			Action:    "login_with_otp",
-			Resource:  "auth",
-			Success:   true,
-			IPAddress: ipAddress,
-			UserAgent: userAgent,
-			Error:     fmt.Sprintf("Failed to cleanup OTP from Redis: %v", err),
-			Timestamp: time.Now(),
+		// Log cleanup failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			_ = s.auditLogger.LogEvent(context.Background(), audit.AuditEvent{
+				ID:        uuid.New(),
+				Action:    "login_with_otp",
+				Resource:  "auth",
+				Success:   true,
+				IPAddress: ipAddress,
+				UserAgent: userAgent,
+				Error:     fmt.Sprintf("Failed to cleanup OTP from Redis: %v", err),
+				Timestamp: time.Now(),
+			})
 		})
 	}
 
-	// Log successful login
-	s.logLoginEvent(ctx, user.ID, true, ipAddress, userAgent, "")
+	// Log successful login asynchronously (fire-and-forget)
+	// We do this in the background so the user gets an instant response
+	runAsync(func() {
+		s.logLoginEvent(context.Background(), user.ID, true, ipAddress, userAgent, "")
+	})
 
 	accessTokenExpiresAt := now.Add(accessTokenExpiration)
 
@@ -601,38 +718,57 @@ func (s *AuthService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 func (s *AuthService) ChangePassword(ctx context.Context, userIDStr string, req dto.ChangePasswordRequest, ipAddress, userAgent string) error {
 	userID, err := uuid.Parse(userIDStr)
 	if err != nil {
-		s.logPasswordChangeEvent(ctx, uuid.Nil, false, ipAddress, userAgent, "Invalid user ID")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), uuid.Nil, false, ipAddress, userAgent, "Invalid user ID")
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeInvalidInput, "Invalid user ID")
 	}
 
 	// Get user and verify current password
 	user, err := s.userRepo.GetByID(userID)
 	if err != nil {
-		s.logPasswordChangeEvent(ctx, userID, false, ipAddress, userAgent, "User not found")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), userID, false, ipAddress, userAgent, "User not found")
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeNotFound, "User not found")
 	}
 
 	// Verify current password
 	if !s.passwordHasher.Verify(user.PasswordHash, req.CurrentPassword) {
-		s.logPasswordChangeEvent(ctx, userID, false, ipAddress, userAgent, "Invalid current password")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), userID, false, ipAddress, userAgent, "Invalid current password")
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid current password")
 	}
 
 	// Hash new password
 	passwordHash, err := s.passwordHasher.Hash(req.NewPassword)
 	if err != nil {
-		s.logPasswordChangeEvent(ctx, userID, false, ipAddress, userAgent, "Failed to hash password")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), userID, false, ipAddress, userAgent, "Failed to hash password")
+		})
 		return domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to hash password", err)
 	}
 
 	// Update password
 	user.PasswordHash = passwordHash
 	if err := s.userRepo.Update(user); err != nil {
-		s.logPasswordChangeEvent(ctx, userID, false, ipAddress, userAgent, "Failed to update password")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), userID, false, ipAddress, userAgent, "Failed to update password")
+		})
 		return err
 	}
 
-	s.logPasswordChangeEvent(ctx, userID, true, ipAddress, userAgent, "")
+	// Log successful password change asynchronously (fire-and-forget)
+	// We do this in the background so the user gets an instant response
+	runAsync(func() {
+		s.logPasswordChangeEvent(context.Background(), userID, true, ipAddress, userAgent, "")
+	})
 	return nil
 }
 
@@ -640,38 +776,57 @@ func (s *AuthService) ChangePassword(ctx context.Context, userIDStr string, req 
 func (s *AuthService) AdminChangePassword(ctx context.Context, adminUserIDStr string, req dto.AdminChangePasswordRequest, ipAddress, userAgent string) error {
 	adminUserID, err := uuid.Parse(adminUserIDStr)
 	if err != nil {
-		s.logPasswordChangeEvent(ctx, uuid.Nil, false, ipAddress, userAgent, "Invalid admin user ID")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), uuid.Nil, false, ipAddress, userAgent, "Invalid admin user ID")
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeInvalidInput, "Invalid admin user ID")
 	}
 
 	targetUserID, err := uuid.Parse(req.UserID)
 	if err != nil {
-		s.logPasswordChangeEvent(ctx, adminUserID, false, ipAddress, userAgent, "Invalid target user ID")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), adminUserID, false, ipAddress, userAgent, "Invalid target user ID")
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeInvalidInput, "Invalid target user ID")
 	}
 
 	// Get target user to verify they exist
 	user, err := s.userRepo.GetByID(targetUserID)
 	if err != nil {
-		s.logPasswordChangeEvent(ctx, adminUserID, false, ipAddress, userAgent, "Target user not found")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), adminUserID, false, ipAddress, userAgent, "Target user not found")
+		})
 		return domainerrors.NewDomainError(domainerrors.ErrCodeNotFound, "Target user not found")
 	}
 
 	// Hash new password
 	passwordHash, err := s.passwordHasher.Hash(req.NewPassword)
 	if err != nil {
-		s.logPasswordChangeEvent(ctx, adminUserID, false, ipAddress, userAgent, "Failed to hash password")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), adminUserID, false, ipAddress, userAgent, "Failed to hash password")
+		})
 		return domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to hash password", err)
 	}
 
 	// Update password
 	user.PasswordHash = passwordHash
 	if err := s.userRepo.Update(user); err != nil {
-		s.logPasswordChangeEvent(ctx, adminUserID, false, ipAddress, userAgent, "Failed to update password")
+		// Log failure asynchronously (fire-and-forget)
+		runAsync(func() {
+			s.logPasswordChangeEvent(context.Background(), adminUserID, false, ipAddress, userAgent, "Failed to update password")
+		})
 		return err
 	}
 
-	s.logPasswordChangeEvent(ctx, adminUserID, true, ipAddress, userAgent, fmt.Sprintf("Password changed for user %s", targetUserID.String()))
+	// Log successful password change asynchronously (fire-and-forget)
+	// We do this in the background so the user gets an instant response
+	runAsync(func() {
+		s.logPasswordChangeEvent(context.Background(), adminUserID, true, ipAddress, userAgent, fmt.Sprintf("Password changed for user %s", targetUserID.String()))
+	})
 	return nil
 }
 
