@@ -11,13 +11,13 @@ import (
 	"sso/internal/infrastructure/audit"
 )
 
-// AuditLogger implements audit.AuditLogger for SQL Server
+// AuditLogger handles audit logging for SQL Server
 type AuditLogger struct {
 	db Connection
 }
 
 // NewAuditLogger creates a new audit logger
-func NewAuditLogger(db Connection) audit.AuditLogger {
+func NewAuditLogger(db Connection) *AuditLogger {
 	return &AuditLogger{db: db}
 }
 

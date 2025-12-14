@@ -10,7 +10,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
-	"sso/internal/usecase/ports"
+	"sso/internal/domain"
 )
 
 // JWTServiceRS256 implements JWTService using RS256 algorithm
@@ -23,7 +23,7 @@ type JWTServiceRS256 struct {
 }
 
 // NewJWTServiceRS256 creates a new JWT service with RS256
-func NewJWTServiceRS256(privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey, issuer, audience string, encryptionService *AESEncryptionService) ports.JWTService {
+func NewJWTServiceRS256(privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey, issuer, audience string, encryptionService *AESEncryptionService) *JWTServiceRS256 {
 	return &JWTServiceRS256{
 		privateKey:        privateKey,
 		publicKey:         publicKey,
@@ -34,7 +34,7 @@ func NewJWTServiceRS256(privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey, is
 }
 
 // Sign signs a JWT token with RS256
-func (s *JWTServiceRS256) Sign(claims *ports.TokenClaims) (string, error) {
+func (s *JWTServiceRS256) Sign(claims *domain.TokenClaims) (string, error) {
 	// Encrypt sensitive claims - include all user data
 	claimsData := map[string]interface{}{
 		"id":                     claims.UserClaims.ID.String(),
@@ -117,7 +117,7 @@ func (s *JWTServiceRS256) Sign(claims *ports.TokenClaims) (string, error) {
 }
 
 // Verify verifies a JWT token with RS256
-func (s *JWTServiceRS256) Verify(tokenString string) (*ports.TokenClaims, error) {
+func (s *JWTServiceRS256) Verify(tokenString string) (*domain.TokenClaims, error) {
 	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
 		// Verify signing method
 		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
@@ -264,8 +264,8 @@ func (s *JWTServiceRS256) Verify(tokenString string) (*ports.TokenClaims, error)
 		exp = int64(expFloat)
 	}
 
-	return &ports.TokenClaims{
-		UserClaims: ports.UserClaims{
+	return &domain.TokenClaims{
+		UserClaims: domain.UserClaims{
 			ID:                   userID,
 			BirthDate:            birthDate,
 			MobileNumber:         mobileNumber,

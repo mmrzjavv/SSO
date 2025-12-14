@@ -1,39 +1,16 @@
-package ports
+package http
 
 import (
-	"context"
 	"io"
 	"time"
 )
-
-// HTTPClientService provides HTTP client operations for making API calls
-// This is a utility service that can be used throughout the application
-type HTTPClientService interface {
-	// Get performs a GET request
-	Get(ctx context.Context, url string, options ...RequestOption) (*HTTPResponse, error)
-
-	// Post performs a POST request
-	Post(ctx context.Context, url string, body interface{}, options ...RequestOption) (*HTTPResponse, error)
-
-	// Put performs a PUT request
-	Put(ctx context.Context, url string, body interface{}, options ...RequestOption) (*HTTPResponse, error)
-
-	// Patch performs a PATCH request
-	Patch(ctx context.Context, url string, body interface{}, options ...RequestOption) (*HTTPResponse, error)
-
-	// Delete performs a DELETE request
-	Delete(ctx context.Context, url string, options ...RequestOption) (*HTTPResponse, error)
-
-	// Do performs a custom HTTP request with full control
-	Do(ctx context.Context, method, url string, body interface{}, options ...RequestOption) (*HTTPResponse, error)
-}
 
 // HTTPResponse represents an HTTP response
 type HTTPResponse struct {
 	StatusCode int
 	Headers    map[string][]string
 	Body       []byte
-	BodyReader io.ReadCloser // For streaming responses
+	BodyReader io.ReadCloser
 }
 
 // RequestOption is a function that modifies HTTP request options
@@ -131,7 +108,7 @@ func WithBearerToken(token string) RequestOption {
 	}
 }
 
-// WithBodyReader sets a custom body reader (for streaming or custom body types)
+// WithBodyReader sets a custom body reader
 func WithBodyReader(reader io.Reader) RequestOption {
 	return func(opts *RequestOptions) {
 		opts.BodyReader = reader

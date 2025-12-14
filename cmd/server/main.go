@@ -14,7 +14,6 @@ import (
 	"sso/cmd/server/jwt"
 	"sso/cmd/server/logger"
 	"sso/cmd/server/middleware"
-	"sso/cmd/server/migration"
 	"sso/cmd/server/router"
 	"sso/cmd/server/server"
 
@@ -26,12 +25,11 @@ import (
 // It initializes all components in this order:
 // 1. Load configuration from environment variables
 // 2. Connect to database
-// 3. Run database migrations
-// 4. Load JWT keys (RSA public/private keys)
-// 5. Initialize encryption service (for JWT claims)
-// 6. Setup all dependencies (services, handlers, middleware)
-// 7. Setup HTTP server and routes
-// 8. Start the server
+// 3. Load JWT keys (RSA public/private keys)
+// 4. Initialize encryption service (for JWT claims)
+// 5. Setup all dependencies (services, handlers, middleware)
+// 6. Setup HTTP server and routes
+// 7. Start the server
 func main() {
 	logger := logger.NewSimpleLogger()
 	logger.Info("Starting SSO service...")
@@ -80,20 +78,14 @@ func main() {
 	})
 	logger.Info("HTTP client service initialized")
 
-	// Step 3: Run database migrations (create tables if needed)
-	if err := migration.RunMigrations(dbConn, logger); err != nil {
-		log.Fatalf("Failed to run migrations: %v", err)
-	}
-	logger.Info("Migrations completed")
-
-	// Step 4: Load RSA keys for JWT signing/verification
+	// Step 3: Load RSA keys for JWT signing/verification
 	privateKey, publicKey, err := jwt.LoadKeys(cfg.JWT.PrivateKeyPath, cfg.JWT.PublicKeyPath)
 	if err != nil {
 		log.Fatalf("Failed to load JWT keys: %v", err)
 	}
 	logger.Info("JWT keys loaded")
 
-	// Step 5: Initialize encryption service for JWT claims encryption
+	// Step 4: Initialize encryption service for JWT claims encryption
 	// This encrypts sensitive data inside JWT tokens (like user ID)
 	var encryptionService *security.AESEncryptionService
 	if cfg.JWT.EncryptionKey != "" {
@@ -121,7 +113,7 @@ func main() {
 		}
 	}
 
-	// Step 6: Setup all dependencies (repositories, services, handlers, middleware)
+	// Step 5: Setup all dependencies (repositories, services, handlers, middleware)
 	// This wires everything together using dependency injection
 	deps := di.Setup(
 		dbConn,
@@ -141,7 +133,7 @@ func main() {
 	)
 	logger.Info("Dependencies initialized")
 
-	// Step 7: Create HTTP server and setup routes
+	// Step 6: Create HTTP server and setup routes
 	app := fiber.New(fiber.Config{
 		AppName: "SSO Service",
 	})
@@ -149,7 +141,7 @@ func main() {
 	router.Setup(app, deps, dbConn) // Add routes (login, refresh, logout, health)
 	logger.Info("Server configured")
 
-	// Step 8: Start the HTTP server
+	// Step 7: Start the HTTP server
 	logger.Info("Starting server", sharedlogger.NewField("port", cfg.Server.Port))
 	if err := server.Start(app, cfg.Server.Port, logger); err != nil {
 		log.Fatalf("Failed to start server: %v", err)

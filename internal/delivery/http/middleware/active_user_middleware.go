@@ -3,7 +3,6 @@ package middleware
 import (
 	"github.com/gofiber/fiber/v2"
 
-	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
 	"sso/internal/shared/messages"
 	"sso/internal/shared/response"
@@ -11,17 +10,14 @@ import (
 
 // ActiveUserMiddleware ensures the user is active
 type ActiveUserMiddleware struct {
-	clock  clock.Clock
 	logger logger.Logger
 }
 
 // NewActiveUserMiddleware creates a new active user middleware
 func NewActiveUserMiddleware(
-	clock clock.Clock,
 	logger logger.Logger,
 ) *ActiveUserMiddleware {
 	return &ActiveUserMiddleware{
-		clock:  clock,
 		logger: logger,
 	}
 }
@@ -36,7 +32,7 @@ func (m *ActiveUserMiddleware) RequireActiveUser() fiber.Handler {
 		isActive, ok := c.Locals("is_active").(bool)
 		if !ok {
 			log.Warn("is_active not found in context", logger.NewField(logger.FieldIPAddress, c.IP()))
-			resp := response.NewError[interface{}](m.clock, fiber.StatusForbidden, c.Route().Path, messages.Get(messages.CodeUserInactive))
+			resp := response.NewErrorSimple[interface{}](fiber.StatusForbidden, c.Route().Path, messages.Get(messages.CodeUserInactive))
 			return c.Status(fiber.StatusForbidden).JSON(resp)
 		}
 
@@ -47,7 +43,7 @@ func (m *ActiveUserMiddleware) RequireActiveUser() fiber.Handler {
 				logger.NewField(logger.FieldIPAddress, c.IP()),
 				logger.NewField("route", c.Route().Path),
 			)
-			resp := response.NewError[interface{}](m.clock, fiber.StatusForbidden, c.Route().Path, messages.Get(messages.CodeUserInactive))
+			resp := response.NewErrorSimple[interface{}](fiber.StatusForbidden, c.Route().Path, messages.Get(messages.CodeUserInactive))
 			return c.Status(fiber.StatusForbidden).JSON(resp)
 		}
 

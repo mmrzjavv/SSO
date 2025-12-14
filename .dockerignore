@@ -6,6 +6,4 @@
 .idea
 *.log
 cmd/server/sso
-internal/infrastructure/persistence/postgresql
-
 

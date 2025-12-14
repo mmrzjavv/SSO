@@ -5,36 +5,26 @@ import (
 	"github.com/google/uuid"
 
 	"sso/internal/delivery/http/dto"
-	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
 	"sso/internal/shared/messages"
 	"sso/internal/shared/response"
-	"sso/internal/usecase/ports"
+	"sso/internal/usecase/service"
 )
 
 // AuthHandler handles HTTP requests for authentication endpoints
-// It converts HTTP requests to service calls and formats responses
+// This is just HTTP - all business logic is in AuthService
 type AuthHandler struct {
-	authService ports.AuthService
-	userService ports.UserService
-	clock       clock.Clock
-	errorMapper ErrorMapper
+	authService *service.AuthService
 	logger      logger.Logger
 }
 
 // NewAuthHandler creates a new authentication handler
 func NewAuthHandler(
-	authService ports.AuthService,
-	userService ports.UserService,
-	clock clock.Clock,
-	errorMapper ErrorMapper,
+	authService *service.AuthService,
 	logger logger.Logger,
 ) *AuthHandler {
 	return &AuthHandler{
 		authService: authService,
-		userService: userService,
-		clock:       clock,
-		errorMapper: errorMapper,
 		logger:      logger,
 	}
 }
@@ -55,7 +45,7 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	// Call authentication service
 	resp, err := h.authService.Login(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "login")
+		return mapErrorToHTTP(c, err, "login")
 	}
 
 	// Log successful login
@@ -71,7 +61,7 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	)
 
 	// Return success response with tokens
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "login", resp)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "login", resp)
 	successResp.AddMessage(messages.Get(messages.CodeLoginSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -92,7 +82,7 @@ func (h *AuthHandler) RefreshToken(c *fiber.Ctx) error {
 	// Call authentication service to refresh tokens
 	resp, err := h.authService.RefreshToken(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "refresh_token")
+		return mapErrorToHTTP(c, err, "refresh_token")
 	}
 
 	// Log successful token refresh
@@ -107,7 +97,7 @@ func (h *AuthHandler) RefreshToken(c *fiber.Ctx) error {
 	)
 
 	// Return success response with new tokens
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "refresh_token", resp)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "refresh_token", resp)
 	successResp.AddMessage(messages.Get(messages.CodeRefreshSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -139,7 +129,7 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	// Call authentication service to logout
 	err := h.authService.Logout(c.Context(), userIDStr, req.RefreshToken, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "logout")
+		return mapErrorToHTTP(c, err, "logout")
 	}
 
 	// Log successful logout
@@ -156,7 +146,7 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	// Return success response
 	var empty interface{}
 	emptyPtr := &empty
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "logout", emptyPtr)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "logout", emptyPtr)
 	successResp.AddMessage(messages.Get(messages.CodeLogoutSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -182,9 +172,9 @@ func (h *AuthHandler) GetProfile(c *fiber.Ctx) error {
 	}
 
 	// Get user data from service
-	user, err := h.userService.GetByID(c.Context(), userUUID)
+	user, err := h.authService.GetUserByID(c.Context(), userUUID)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "get_profile")
+		return mapErrorToHTTP(c, err, "get_profile")
 	}
 
 	// Convert entity to DTO
@@ -209,7 +199,7 @@ func (h *AuthHandler) GetProfile(c *fiber.Ctx) error {
 	)
 
 	// Return success response
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "get_profile", &userResp)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "get_profile", &userResp)
 	successResp.AddMessage(messages.Get(messages.CodeGetProfileSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -230,7 +220,7 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 	// Call registration service
 	resp, err := h.authService.Register(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "register")
+		return mapErrorToHTTP(c, err, "register")
 	}
 
 	// Log successful registration initiation
@@ -245,7 +235,7 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 	)
 
 	// Return success response
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "register", resp)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "register", resp)
 	successResp.AddMessage(messages.Get(messages.CodeOTPSentSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -266,7 +256,7 @@ func (h *AuthHandler) VerifyOTP(c *fiber.Ctx) error {
 	// Call OTP verification service
 	resp, err := h.authService.VerifyOTP(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "verify_otp")
+		return mapErrorToHTTP(c, err, "verify_otp")
 	}
 
 	// Log successful OTP verification and user registration
@@ -282,7 +272,7 @@ func (h *AuthHandler) VerifyOTP(c *fiber.Ctx) error {
 	)
 
 	// Return success response
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "verify_otp", resp)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "verify_otp", resp)
 	successResp.AddMessage(messages.Get(messages.CodeUserRegisteredSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -303,7 +293,7 @@ func (h *AuthHandler) SendOTPForLogin(c *fiber.Ctx) error {
 	// Call authentication service
 	resp, err := h.authService.SendOTPForLogin(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "send_otp")
+		return mapErrorToHTTP(c, err, "send_otp")
 	}
 
 	// Log successful OTP send for login
@@ -318,7 +308,7 @@ func (h *AuthHandler) SendOTPForLogin(c *fiber.Ctx) error {
 	)
 
 	// Return success response
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "send_otp", resp)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "send_otp", resp)
 	successResp.AddMessage(messages.Get(messages.CodeOTPSentSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -339,7 +329,7 @@ func (h *AuthHandler) LoginWithOTP(c *fiber.Ctx) error {
 	// Call authentication service
 	resp, err := h.authService.LoginWithOTP(c.Context(), req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "login_with_otp")
+		return mapErrorToHTTP(c, err, "login_with_otp")
 	}
 
 	// Log successful OTP login
@@ -355,7 +345,7 @@ func (h *AuthHandler) LoginWithOTP(c *fiber.Ctx) error {
 	)
 
 	// Return success response with tokens
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "login_with_otp", resp)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "login_with_otp", resp)
 	successResp.AddMessage(messages.Get(messages.CodeLoginSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -387,7 +377,7 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 	// Call authentication service to change password
 	err := h.authService.ChangePassword(c.Context(), userIDStr, req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "change_password")
+		return mapErrorToHTTP(c, err, "change_password")
 	}
 
 	// Log successful password change
@@ -404,7 +394,7 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 	// Return success response
 	var empty interface{}
 	emptyPtr := &empty
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "change_password", emptyPtr)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "change_password", emptyPtr)
 	successResp.AddMessage(messages.Get(messages.CodeChangePasswordSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
@@ -436,7 +426,7 @@ func (h *AuthHandler) AdminChangePassword(c *fiber.Ctx) error {
 	// Call authentication service to change password
 	err := h.authService.AdminChangePassword(c.Context(), adminUserIDStr, req, ipAddress, userAgent)
 	if err != nil {
-		return h.errorMapper.MapError(c, err, "admin_change_password")
+		return mapErrorToHTTP(c, err, "admin_change_password")
 	}
 
 	// Log successful admin password change
@@ -454,13 +444,13 @@ func (h *AuthHandler) AdminChangePassword(c *fiber.Ctx) error {
 	// Return success response
 	var empty interface{}
 	emptyPtr := &empty
-	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "admin_change_password", emptyPtr)
+	successResp := response.NewSuccessSimple(fiber.StatusOK, "admin_change_password", emptyPtr)
 	successResp.AddMessage(messages.Get(messages.CodeAdminChangePasswordSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
 // sendError creates and sends an error response
 func (h *AuthHandler) sendError(c *fiber.Ctx, status int, operation string, message string) error {
-	resp := response.NewError[interface{}](h.clock, status, operation, message)
+	resp := response.NewErrorSimple[interface{}](status, operation, message)
 	return c.Status(status).JSON(resp)
 }

@@ -3,8 +3,6 @@ package response
 import (
 	"encoding/json"
 	"time"
-
-	"sso/internal/shared/clock"
 )
 
 // Meta contains metadata for the response
@@ -24,8 +22,8 @@ type Response[T any] struct {
 	Error     string   `json:"error,omitempty"` // Detailed error for debugging
 }
 
-// NewSuccess creates a successful response with an object using Clock
-func NewSuccess[T any](clock clock.Clock, status int, operation string, object *T) *Response[T] {
+// NewSuccessSimple creates a successful response with an object (uses time.Now() directly)
+func NewSuccessSimple[T any](status int, operation string, object *T) *Response[T] {
 	return &Response[T]{
 		Success:   true,
 		Status:    status,
@@ -33,13 +31,13 @@ func NewSuccess[T any](clock clock.Clock, status int, operation string, object *
 		Messages:  []string{},
 		Object:    object,
 		Meta: Meta{
-			Timestamp: clock.Now(),
+			Timestamp: time.Now(),
 		},
 	}
 }
 
-// NewSuccessList creates a successful response with a list using Clock
-func NewSuccessList[T any](clock clock.Clock, status int, operation string, list []T) *Response[T] {
+// NewSuccessListSimple creates a successful response with a list (uses time.Now() directly)
+func NewSuccessListSimple[T any](status int, operation string, list []T) *Response[T] {
 	return &Response[T]{
 		Success:   true,
 		Status:    status,
@@ -47,26 +45,26 @@ func NewSuccessList[T any](clock clock.Clock, status int, operation string, list
 		Messages:  []string{},
 		List:      list,
 		Meta: Meta{
-			Timestamp: clock.Now(),
+			Timestamp: time.Now(),
 		},
 	}
 }
 
-// NewError creates an error response using Clock
-func NewError[T any](clock clock.Clock, status int, operation string, messages ...string) *Response[T] {
+// NewErrorSimple creates an error response (uses time.Now() directly)
+func NewErrorSimple[T any](status int, operation string, messages ...string) *Response[T] {
 	return &Response[T]{
 		Success:   false,
 		Status:    status,
 		Operation: operation,
 		Messages:  messages,
 		Meta: Meta{
-			Timestamp: clock.Now(),
+			Timestamp: time.Now(),
 		},
 	}
 }
 
-// NewErrorWithDetails creates an error response with detailed error message
-func NewErrorWithDetails[T any](clock clock.Clock, status int, operation string, errorDetails string, messages ...string) *Response[T] {
+// NewErrorWithDetailsSimple creates an error response with detailed error message (uses time.Now() directly)
+func NewErrorWithDetailsSimple[T any](status int, operation string, errorDetails string, messages ...string) *Response[T] {
 	return &Response[T]{
 		Success:   false,
 		Status:    status,
@@ -74,7 +72,7 @@ func NewErrorWithDetails[T any](clock clock.Clock, status int, operation string,
 		Messages:  messages,
 		Error:     errorDetails,
 		Meta: Meta{
-			Timestamp: clock.Now(),
+			Timestamp: time.Now(),
 		},
 	}
 }

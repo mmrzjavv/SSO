@@ -1,21 +1,12 @@
-package ports
+package domain
 
 import (
-	"context"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-// TokenService defines token service operations
-type TokenService interface {
-	GenerateAccessToken(ctx context.Context, user *UserClaims) (string, error)
-	GenerateRefreshToken(ctx context.Context, userID uuid.UUID) (string, error)
-	ValidateAccessToken(ctx context.Context, token string) (*TokenClaims, error)
-	ValidateRefreshToken(ctx context.Context, token string) (*TokenClaims, error)
-}
-
-// UserClaims contains all user data to be included in JWT token (excluding created_at, updated_at, password_hash)
+// UserClaims contains all user data to be included in JWT token
 type UserClaims struct {
 	ID                   uuid.UUID  `json:"id"`
 	BirthDate            time.Time  `json:"birth_date"`
@@ -45,3 +36,4 @@ type TokenClaims struct {
 	IssuedAt             time.Time `json:"iat"`
 	ExpiresAt            time.Time `json:"exp"`
 }
+

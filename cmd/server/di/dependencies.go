@@ -11,9 +11,7 @@ import (
 	"sso/internal/infrastructure/persistence/sqlserver"
 	"sso/internal/infrastructure/redis"
 	"sso/internal/infrastructure/security"
-	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
-	"sso/internal/shared/uuid"
 	"sso/internal/usecase/ports"
 	"sso/internal/usecase/service"
 )
@@ -24,13 +22,12 @@ type Dependencies struct {
 	JWTMiddleware        *middleware.JWTMiddleware
 	ActiveUserMiddleware *middleware.ActiveUserMiddleware
 	RequestIDMiddleware  *middleware.RequestIDMiddleware
-	RedisService         ports.RedisService      // Redis utility service
-	HTTPClientService    ports.HTTPClientService // HTTP client utility service
+	RedisService         ports.RedisService // Redis utility service
+	HTTPClientService    *http.Client       // HTTP client utility service
 }
 
 // Setup initializes and wires all application dependencies
-// This function creates all services, repositories, handlers, and middleware
-// and connects them together following dependency injection principles
+// This creates the single core AuthService and wires everything together
 func Setup(
 	dbConn sqlserver.Connection,
 	privateKey *rsa.PrivateKey,
@@ -39,52 +36,51 @@ func Setup(
 	jwtAudience string,
 	encryptionService *security.AESEncryptionService,
 	redisService ports.RedisService,
-	httpClientService ports.HTTPClientService,
+	httpClientService *http.Client,
 	smsAPIKey, smsUsername, smsLineNumber string,
 	smsTemplateID int,
 	smsAPIBaseURL string,
 	appLogger logger.Logger,
 ) *Dependencies {
-	appLogger.Info("Initializing base services...")
-	clockService := clock.NewRealClock()
-	uuidGen := uuid.NewUUIDGenerator()
-	appLogger.Info("Base services initialized")
-
 	appLogger.Info("Initializing repositories...")
 	userRepo := sqlserver.NewUserRepository(dbConn)
 	sessionRepo := sqlserver.NewSessionRepository(dbConn)
 	auditLogger := sqlserver.NewAuditLogger(dbConn)
 	appLogger.Info("Repositories initialized")
 
-	appLogger.Info("Initializing security services...")
+	appLogger.Info("Initializing security helpers...")
 	passwordHasher := security.NewArgon2idHasher()
-	tokenHasher := security.NewSHA256TokenHasher()
 	jwtService := security.NewJWTServiceRS256(privateKey, publicKey, jwtIssuer, jwtAudience, encryptionService)
-	appLogger.Info("Security services initialized")
+	appLogger.Info("Security helpers initialized")
 
-	appLogger.Info("Initializing core services...")
-	// User service handles user operations (get, verify password)
-	userService := service.NewUserService(userRepo, passwordHasher)
-	// Token service handles JWT token generation and validation
-	tokenService := service.NewTokenService(jwtService, clockService, jwtIssuer, jwtAudience)
-	// Session service manages user sessions in the database
-	sessionService := service.NewSessionService(sessionRepo, tokenHasher)
-	// Audit service logs all authentication events
-	auditService := service.NewAuditService(auditLogger, uuidGen, clockService)
-	// Auth service coordinates login, logout, and token refresh (includes audit logging)
-	authService := service.NewAuthService(userService, tokenService, sessionService, auditService, clockService, redisService, httpClientService, smsAPIKey, smsUsername, smsLineNumber, smsTemplateID, smsAPIBaseURL)
-	appLogger.Info("Core services initialized")
+	appLogger.Info("Initializing core AuthService...")
+	// THE core SSO service - all authentication logic lives here
+	authService := service.NewAuthService(
+		userRepo,
+		sessionRepo,
+		auditLogger,
+		jwtService,
+		passwordHasher,
+		redisService,
+		httpClientService,
+		jwtIssuer,
+		jwtAudience,
+		smsAPIKey,
+		smsUsername,
+		smsLineNumber,
+		smsTemplateID,
+		smsAPIBaseURL,
+	)
+	appLogger.Info("Core AuthService initialized")
 
 	appLogger.Info("Initializing handlers...")
-	// Error mapper converts domain errors to HTTP responses
-	errorMapper := handler.NewErrorMapper(clockService, appLogger)
-	// Auth handler handles HTTP requests for authentication endpoints
-	authHandler := handler.NewAuthHandler(authService, userService, clockService, errorMapper, appLogger)
+	// Auth handler - just HTTP, all logic is in AuthService
+	authHandler := handler.NewAuthHandler(authService, appLogger)
 	appLogger.Info("Handlers initialized")
 
 	appLogger.Info("Initializing middleware...")
-	jwtMiddleware := middleware.NewJWTMiddleware(tokenService, clockService, appLogger)
-	activeUserMiddleware := middleware.NewActiveUserMiddleware(clockService, appLogger)
+	jwtMiddleware := middleware.NewJWTMiddleware(authService, appLogger)
+	activeUserMiddleware := middleware.NewActiveUserMiddleware(appLogger)
 	requestIDMiddleware := middleware.NewRequestIDMiddleware()
 	appLogger.Info("Middleware initialized")
 
@@ -159,7 +155,7 @@ type HTTPClientConfig struct {
 }
 
 // ConnectHTTPClient creates a new HTTP client service
-func ConnectHTTPClient(cfg HTTPClientConfig) ports.HTTPClientService {
+func ConnectHTTPClient(cfg HTTPClientConfig) *http.Client {
 	httpConfig := http.Config{
 		BaseURL: cfg.BaseURL,
 		Timeout: cfg.Timeout,

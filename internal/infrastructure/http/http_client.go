@@ -12,11 +12,10 @@ import (
 	"time"
 
 	"sso/internal/shared/logger"
-	"sso/internal/usecase/ports"
 )
 
-// HTTPClient implements HTTPClientService interface
-type HTTPClient struct {
+// Client provides HTTP client operations
+type Client struct {
 	client  *http.Client
 	logger  logger.Logger
 	baseURL string
@@ -31,7 +30,7 @@ type Config struct {
 }
 
 // NewHTTPClient creates a new HTTP client
-func NewHTTPClient(cfg Config) ports.HTTPClientService {
+func NewHTTPClient(cfg Config) *Client {
 	timeout := cfg.Timeout
 	if timeout == 0 {
 		timeout = 30 * time.Second // Default timeout
@@ -46,7 +45,7 @@ func NewHTTPClient(cfg Config) ports.HTTPClientService {
 		},
 	}
 
-	return &HTTPClient{
+	return &Client{
 		client:  client,
 		logger:  cfg.Logger,
 		baseURL: cfg.BaseURL,
@@ -54,32 +53,32 @@ func NewHTTPClient(cfg Config) ports.HTTPClientService {
 }
 
 // Get performs a GET request
-func (c *HTTPClient) Get(ctx context.Context, requestURL string, options ...ports.RequestOption) (*ports.HTTPResponse, error) {
+func (c *Client) Get(ctx context.Context, requestURL string, options ...RequestOption) (*HTTPResponse, error) {
 	return c.Do(ctx, http.MethodGet, requestURL, nil, options...)
 }
 
 // Post performs a POST request
-func (c *HTTPClient) Post(ctx context.Context, requestURL string, body interface{}, options ...ports.RequestOption) (*ports.HTTPResponse, error) {
+func (c *Client) Post(ctx context.Context, requestURL string, body interface{}, options ...RequestOption) (*HTTPResponse, error) {
 	return c.Do(ctx, http.MethodPost, requestURL, body, options...)
 }
 
 // Put performs a PUT request
-func (c *HTTPClient) Put(ctx context.Context, requestURL string, body interface{}, options ...ports.RequestOption) (*ports.HTTPResponse, error) {
+func (c *Client) Put(ctx context.Context, requestURL string, body interface{}, options ...RequestOption) (*HTTPResponse, error) {
 	return c.Do(ctx, http.MethodPut, requestURL, body, options...)
 }
 
 // Patch performs a PATCH request
-func (c *HTTPClient) Patch(ctx context.Context, requestURL string, body interface{}, options ...ports.RequestOption) (*ports.HTTPResponse, error) {
+func (c *Client) Patch(ctx context.Context, requestURL string, body interface{}, options ...RequestOption) (*HTTPResponse, error) {
 	return c.Do(ctx, http.MethodPatch, requestURL, body, options...)
 }
 
 // Delete performs a DELETE request
-func (c *HTTPClient) Delete(ctx context.Context, requestURL string, options ...ports.RequestOption) (*ports.HTTPResponse, error) {
+func (c *Client) Delete(ctx context.Context, requestURL string, options ...RequestOption) (*HTTPResponse, error) {
 	return c.Do(ctx, http.MethodDelete, requestURL, nil, options...)
 }
 
 // Do performs a custom HTTP request with full control
-func (c *HTTPClient) Do(ctx context.Context, method, requestURL string, body interface{}, options ...ports.RequestOption) (*ports.HTTPResponse, error) {
+func (c *Client) Do(ctx context.Context, method, requestURL string, body interface{}, options ...RequestOption) (*HTTPResponse, error) {
 	// Build full URL
 	fullURL := requestURL
 	if c.baseURL != "" && !strings.HasPrefix(requestURL, "http://") && !strings.HasPrefix(requestURL, "https://") {
@@ -87,7 +86,7 @@ func (c *HTTPClient) Do(ctx context.Context, method, requestURL string, body int
 	}
 
 	// Parse options
-	opts := &ports.RequestOptions{}
+	opts := &RequestOptions{}
 	for _, opt := range options {
 		opt(opts)
 	}
@@ -197,7 +196,7 @@ func (c *HTTPClient) Do(ctx context.Context, method, requestURL string, body int
 		headers[k] = v
 	}
 
-	return &ports.HTTPResponse{
+	return &HTTPResponse{
 		StatusCode: resp.StatusCode,
 		Headers:    headers,
 		Body:       bodyBytes,
@@ -205,7 +204,7 @@ func (c *HTTPClient) Do(ctx context.Context, method, requestURL string, body int
 }
 
 // prepareBody converts the body to bytes based on content type
-func (c *HTTPClient) prepareBody(body interface{}, contentType string) ([]byte, error) {
+func (c *Client) prepareBody(body interface{}, contentType string) ([]byte, error) {
 	// If body is already bytes, return as is
 	if bodyBytes, ok := body.([]byte); ok {
 		return bodyBytes, nil

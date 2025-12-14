@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/argon2"
-	"sso/internal/usecase/ports"
 )
 
 const (
@@ -22,7 +21,7 @@ const (
 type Argon2idHasher struct{}
 
 // NewArgon2idHasher creates a new Argon2id hasher
-func NewArgon2idHasher() ports.PasswordHasher {
+func NewArgon2idHasher() *Argon2idHasher {
 	return &Argon2idHasher{}
 }
 
