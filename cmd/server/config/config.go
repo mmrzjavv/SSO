@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/joho/godotenv"
 )
@@ -54,11 +55,44 @@ type SMSConfig struct {
 	APIBaseURL  string // SMS.ir API base URL
 }
 
+// findProjectRoot finds the project root by looking for go.mod file
+func findProjectRoot() string {
+	dir, _ := os.Getwd()
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "" // Return empty if not found, will use current directory
+}
+
 // Load reads configuration from environment variables
 // It loads from .env file if present, then overrides with actual environment variables
 // Returns a Config struct with all settings
 func Load() *Config {
-	_ = godotenv.Load() // Load .env file (ignore errors if file doesn't exist)
+	// Try to load .env from project root first, then fall back to current directory
+	projectRoot := findProjectRoot()
+	if projectRoot != "" {
+		envPath := filepath.Join(projectRoot, ".env")
+		_ = godotenv.Load(envPath) // Load .env from project root
+	} else {
+		_ = godotenv.Load() // Fallback to current directory
+	}
+
+	// Resolve JWT key paths relative to project root if they are relative paths
+	privateKeyPath := os.Getenv("JWT_PRIVATE_KEY_PATH")
+	publicKeyPath := os.Getenv("JWT_PUBLIC_KEY_PATH")
+	if projectRoot != "" && privateKeyPath != "" && !filepath.IsAbs(privateKeyPath) {
+		privateKeyPath = filepath.Join(projectRoot, privateKeyPath)
+	}
+	if projectRoot != "" && publicKeyPath != "" && !filepath.IsAbs(publicKeyPath) {
+		publicKeyPath = filepath.Join(projectRoot, publicKeyPath)
+	}
 
 	return &Config{
 		Database: DatabaseConfig{
@@ -70,8 +104,8 @@ func Load() *Config {
 		JWT: JWTConfig{
 			Issuer:         getEnv("JWT_ISSUER", "sso-service"),
 			Audience:       getEnv("JWT_AUDIENCE", "sso-clients"),
-			PrivateKeyPath: os.Getenv("JWT_PRIVATE_KEY_PATH"),
-			PublicKeyPath:  os.Getenv("JWT_PUBLIC_KEY_PATH"),
+			PrivateKeyPath: privateKeyPath,
+			PublicKeyPath:  publicKeyPath,
 			EncryptionKey:  os.Getenv("JWT_ENCRYPTION_KEY"),
 		},
 		Server: ServerConfig{

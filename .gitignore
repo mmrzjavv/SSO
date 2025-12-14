@@ -36,3 +36,9 @@ bin/
 tmp/
 temp/
 
+# JWT Keys (sensitive - never commit)
+keys/
+*.pem
+*.key
+
+
