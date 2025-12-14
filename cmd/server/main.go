@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"log"
@@ -55,6 +56,30 @@ func main() {
 	defer dbConn.Close()
 	logger.Info("Database connected")
 
+	// Step 2.5: Connect to Redis (optional - uses no-op client if unavailable)
+	redisService := di.ConnectRedis(di.RedisConfig{
+		Address:  cfg.Redis.Address,
+		Password: cfg.Redis.Password,
+		DB:       cfg.Redis.DB,
+		Logger:   logger,
+	})
+	defer redisService.Close()
+
+	// Test if Redis is actually connected
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := redisService.Ping(ctx); err == nil {
+		logger.Info("Redis connected")
+	}
+
+	// Step 2.6: Initialize HTTP client service
+	httpClientService := di.ConnectHTTPClient(di.HTTPClientConfig{
+		BaseURL: "", // Can be configured via environment variable if needed
+		Timeout: 30 * time.Second,
+		Logger:  logger,
+	})
+	logger.Info("HTTP client service initialized")
+
 	// Step 3: Run database migrations (create tables if needed)
 	if err := migration.RunMigrations(dbConn, logger); err != nil {
 		log.Fatalf("Failed to run migrations: %v", err)
@@ -105,6 +130,13 @@ func main() {
 		cfg.JWT.Issuer,
 		cfg.JWT.Audience,
 		encryptionService,
+		redisService,
+		httpClientService,
+		cfg.SMS.APIKey,
+		cfg.SMS.Username,
+		cfg.SMS.LineNumber,
+		cfg.SMS.TemplateID,
+		cfg.SMS.APIBaseURL,
 		logger,
 	)
 	logger.Info("Dependencies initialized")

@@ -101,3 +101,4 @@ func main() {
 	fmt.Printf("   2. Set JWT_PUBLIC_KEY_PATH=%s in your .env\n", publicKeyPath)
 	fmt.Printf("   3. Set JWT_ENCRYPTION_KEY=%s in your .env\n", encryptionKeyBase64)
 }
+

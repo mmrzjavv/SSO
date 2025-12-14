@@ -118,10 +118,16 @@ func ConvertDomainErrorToAppError(domainErr *DomainError) *AppError {
 		}
 	}
 
+	// Build internal message without the [CODE] prefix
+	internalMsg := domainErr.Message
+	if domainErr.Err != nil {
+		internalMsg = fmt.Sprintf("%s: %v", domainErr.Message, domainErr.Err)
+	}
+
 	return &AppError{
 		Code:            domainErr.Code,
 		ClientMessage:   persianMsg,
-		InternalMessage: domainErr.Error(),
+		InternalMessage: internalMsg,
 		InternalError:   domainErr.Err,
 		Stack:           captureStack(),
 	}

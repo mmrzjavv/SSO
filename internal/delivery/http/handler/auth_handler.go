@@ -165,6 +165,182 @@ func (h *AuthHandler) GetProfile(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
+// Register handles POST /api/v1/auth/register
+// It validates user data, generates OTP, sends SMS, and stores OTP in Redis
+func (h *AuthHandler) Register(c *fiber.Ctx) error {
+	// Parse request body
+	var req dto.RegisterRequest
+	if err := c.BodyParser(&req); err != nil {
+		return h.sendError(c, fiber.StatusBadRequest, "register", messages.Get(messages.CodeInvalidInput))
+	}
+
+	// Extract client information
+	ipAddress := c.IP()
+	userAgent := c.Get("User-Agent")
+
+	// Call registration service
+	resp, err := h.authService.Register(c.Context(), req, ipAddress, userAgent)
+	if err != nil {
+		return h.errorMapper.MapError(c, err, "register")
+	}
+
+	// Return success response
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "register", resp)
+	successResp.AddMessage("OTP code sent successfully to your mobile number")
+	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
+// VerifyOTP handles POST /api/v1/auth/verify-otp
+// It verifies the OTP code and creates the user account
+func (h *AuthHandler) VerifyOTP(c *fiber.Ctx) error {
+	// Parse request body
+	var req dto.VerifyOTPRequest
+	if err := c.BodyParser(&req); err != nil {
+		return h.sendError(c, fiber.StatusBadRequest, "verify_otp", messages.Get(messages.CodeInvalidInput))
+	}
+
+	// Extract client information
+	ipAddress := c.IP()
+	userAgent := c.Get("User-Agent")
+
+	// Call OTP verification service
+	resp, err := h.authService.VerifyOTP(c.Context(), req, ipAddress, userAgent)
+	if err != nil {
+		return h.errorMapper.MapError(c, err, "verify_otp")
+	}
+
+	// Return success response
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "verify_otp", resp)
+	successResp.AddMessage("User registered successfully")
+	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
+// SendOTPForLogin handles POST /api/v1/auth/send-otp
+// It sends an OTP code to the user's mobile number for login
+func (h *AuthHandler) SendOTPForLogin(c *fiber.Ctx) error {
+	// Parse request body
+	var req dto.SendOTPForLoginRequest
+	if err := c.BodyParser(&req); err != nil {
+		return h.sendError(c, fiber.StatusBadRequest, "send_otp", messages.Get(messages.CodeInvalidInput))
+	}
+
+	// Extract client information
+	ipAddress := c.IP()
+	userAgent := c.Get("User-Agent")
+
+	// Call authentication service
+	resp, err := h.authService.SendOTPForLogin(c.Context(), req, ipAddress, userAgent)
+	if err != nil {
+		return h.errorMapper.MapError(c, err, "send_otp")
+	}
+
+	// Return success response
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "send_otp", resp)
+	successResp.AddMessage("OTP code sent successfully to your mobile number")
+	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
+// LoginWithOTP handles POST /api/v1/auth/login-with-otp
+// It authenticates a user using mobile number and OTP code
+func (h *AuthHandler) LoginWithOTP(c *fiber.Ctx) error {
+	// Parse request body
+	var req dto.LoginWithOTPRequest
+	if err := c.BodyParser(&req); err != nil {
+		return h.sendError(c, fiber.StatusBadRequest, "login_with_otp", messages.Get(messages.CodeInvalidInput))
+	}
+
+	// Extract client information
+	ipAddress := c.IP()
+	userAgent := c.Get("User-Agent")
+
+	// Call authentication service
+	resp, err := h.authService.LoginWithOTP(c.Context(), req, ipAddress, userAgent)
+	if err != nil {
+		return h.errorMapper.MapError(c, err, "login_with_otp")
+	}
+
+	// Return success response with tokens
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "login_with_otp", resp)
+	successResp.AddMessage(messages.Get(messages.CodeLoginSuccess))
+	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
+// ChangePassword handles POST /api/v1/auth/change-password
+// It allows a user to change their own password (requires authentication)
+func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
+	// Parse request body
+	var req dto.ChangePasswordRequest
+	if err := c.BodyParser(&req); err != nil {
+		return h.sendError(c, fiber.StatusBadRequest, "change_password", messages.Get(messages.CodeInvalidInput))
+	}
+
+	// Get user ID from JWT middleware (set by RequireAuth middleware)
+	userID := c.Locals("user_id")
+	if userID == nil {
+		return h.sendError(c, fiber.StatusUnauthorized, "change_password", messages.Get(messages.CodeUnauthorized))
+	}
+
+	userIDStr, ok := userID.(string)
+	if !ok {
+		return h.sendError(c, fiber.StatusInternalServerError, "change_password", messages.Get(messages.CodeInternalError))
+	}
+
+	// Extract client information
+	ipAddress := c.IP()
+	userAgent := c.Get("User-Agent")
+
+	// Call authentication service to change password
+	err := h.authService.ChangePassword(c.Context(), userIDStr, req, ipAddress, userAgent)
+	if err != nil {
+		return h.errorMapper.MapError(c, err, "change_password")
+	}
+
+	// Return success response
+	var empty interface{}
+	emptyPtr := &empty
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "change_password", emptyPtr)
+	successResp.AddMessage(messages.Get(messages.CodeChangePasswordSuccess))
+	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
+// AdminChangePassword handles POST /api/v1/auth/admin/change-password
+// It allows an admin to change any user's password (requires authentication)
+func (h *AuthHandler) AdminChangePassword(c *fiber.Ctx) error {
+	// Parse request body
+	var req dto.AdminChangePasswordRequest
+	if err := c.BodyParser(&req); err != nil {
+		return h.sendError(c, fiber.StatusBadRequest, "admin_change_password", messages.Get(messages.CodeInvalidInput))
+	}
+
+	// Get admin user ID from JWT middleware (set by RequireAuth middleware)
+	adminUserID := c.Locals("user_id")
+	if adminUserID == nil {
+		return h.sendError(c, fiber.StatusUnauthorized, "admin_change_password", messages.Get(messages.CodeUnauthorized))
+	}
+
+	adminUserIDStr, ok := adminUserID.(string)
+	if !ok {
+		return h.sendError(c, fiber.StatusInternalServerError, "admin_change_password", messages.Get(messages.CodeInternalError))
+	}
+
+	// Extract client information
+	ipAddress := c.IP()
+	userAgent := c.Get("User-Agent")
+
+	// Call authentication service to change password
+	err := h.authService.AdminChangePassword(c.Context(), adminUserIDStr, req, ipAddress, userAgent)
+	if err != nil {
+		return h.errorMapper.MapError(c, err, "admin_change_password")
+	}
+
+	// Return success response
+	var empty interface{}
+	emptyPtr := &empty
+	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "admin_change_password", emptyPtr)
+	successResp.AddMessage(messages.Get(messages.CodeAdminChangePasswordSuccess))
+	return c.Status(fiber.StatusOK).JSON(successResp)
+}
+
 // sendError creates and sends an error response
 func (h *AuthHandler) sendError(c *fiber.Ctx, status int, operation string, message string) error {
 	resp := response.NewError[interface{}](h.clock, status, operation, message)

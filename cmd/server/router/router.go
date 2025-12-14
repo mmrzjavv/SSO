@@ -49,13 +49,24 @@ func setupAPIRoutes(app *fiber.App, deps *di.Dependencies) {
 
 	// Public authentication routes
 	auth := api.Group("/auth")
-	auth.Post("/login", deps.AuthHandler.Login)          // Login with email/password
-	auth.Post("/refresh", deps.AuthHandler.RefreshToken) // Get new tokens
+	auth.Post("/login", deps.AuthHandler.Login)                 // Login with mobile number/password
+	auth.Post("/refresh", deps.AuthHandler.RefreshToken)        // Get new tokens
+	auth.Post("/register", deps.AuthHandler.Register)           // Register new user (sends OTP)
+	auth.Post("/verify-otp", deps.AuthHandler.VerifyOTP)        // Verify OTP and create user
+	auth.Post("/send-otp", deps.AuthHandler.SendOTPForLogin)    // Send OTP for login
+	auth.Post("/login-with-otp", deps.AuthHandler.LoginWithOTP) // Login with mobile number and OTP
 
 	// Protected routes (require JWT authentication and active user)
 	protected := api.Group("/auth",
 		deps.JWTMiddleware.RequireAuth(),              // Validates JWT token
 		deps.ActiveUserMiddleware.RequireActiveUser()) // Checks user is active
-	protected.Get("/me", deps.AuthHandler.GetProfile)  // Get current user profile
-	protected.Post("/logout", deps.AuthHandler.Logout) // Logout (revokes session)
+	protected.Get("/me", deps.AuthHandler.GetProfile)                   // Get current user profile
+	protected.Post("/logout", deps.AuthHandler.Logout)                  // Logout (revokes session)
+	protected.Post("/change-password", deps.AuthHandler.ChangePassword) // Change own password
+
+	// Admin routes (require JWT authentication and active user)
+	admin := api.Group("/auth/admin",
+		deps.JWTMiddleware.RequireAuth(),              // Validates JWT token
+		deps.ActiveUserMiddleware.RequireActiveUser()) // Checks user is active
+	admin.Post("/change-password", deps.AuthHandler.AdminChangePassword) // Admin change any user's password
 }

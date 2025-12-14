@@ -28,12 +28,14 @@ const (
 	CodeAlreadyExists = "ALREADY_EXISTS"
 
 	// Success messages
-	CodeLoginSuccess      = "SUCCESS_LOGIN"
-	CodeLogoutSuccess     = "SUCCESS_LOGOUT"
-	CodeRefreshSuccess    = "SUCCESS_REFRESH"
-	CodeGetProfileSuccess = "SUCCESS_GET_PROFILE"
-	CodeRequestSuccess    = "SUCCESS_REQUEST"
-	CodeOperationSuccess  = "SUCCESS_OPERATION"
+	CodeLoginSuccess              = "SUCCESS_LOGIN"
+	CodeLogoutSuccess             = "SUCCESS_LOGOUT"
+	CodeRefreshSuccess            = "SUCCESS_REFRESH"
+	CodeGetProfileSuccess         = "SUCCESS_GET_PROFILE"
+	CodeRequestSuccess            = "SUCCESS_REQUEST"
+	CodeOperationSuccess          = "SUCCESS_OPERATION"
+	CodeChangePasswordSuccess     = "SUCCESS_CHANGE_PASSWORD"
+	CodeAdminChangePasswordSuccess = "SUCCESS_ADMIN_CHANGE_PASSWORD"
 
 	// Log messages
 	CodeLogRequestFailed = "LOG_REQUEST_FAILED"
@@ -67,12 +69,14 @@ var persianMessages = map[string]string{
 	CodeAlreadyExists: "قبلاً ثبت شده است",
 
 	// Success messages
-	CodeLoginSuccess:      "ورود با موفقیت انجام شد",
-	CodeLogoutSuccess:     "خروج با موفقیت انجام شد",
-	CodeRefreshSuccess:    "توکن با موفقیت تازه‌سازی شد",
-	CodeGetProfileSuccess: "دریافت اطلاعات کاربر با موفقیت انجام شد",
-	CodeRequestSuccess:    "درخواست با موفقیت انجام شد",
-	CodeOperationSuccess:  "عملیات با موفقیت انجام شد",
+	CodeLoginSuccess:               "ورود با موفقیت انجام شد",
+	CodeLogoutSuccess:              "خروج با موفقیت انجام شد",
+	CodeRefreshSuccess:             "توکن با موفقیت تازه‌سازی شد",
+	CodeGetProfileSuccess:          "دریافت اطلاعات کاربر با موفقیت انجام شد",
+	CodeRequestSuccess:             "درخواست با موفقیت انجام شد",
+	CodeOperationSuccess:           "عملیات با موفقیت انجام شد",
+	CodeChangePasswordSuccess:      "رمز عبور با موفقیت تغییر یافت",
+	CodeAdminChangePasswordSuccess: "رمز عبور کاربر با موفقیت تغییر یافت",
 
 	// Log messages
 	CodeLogRequestFailed: "درخواست ناموفق",
@@ -116,3 +120,5 @@ func Get(code string) string {
 func GetWithDefault(code string, defaultMsg string) string {
 	return defaultBuilder.GetWithDefault(code, defaultMsg)
 }
+
+

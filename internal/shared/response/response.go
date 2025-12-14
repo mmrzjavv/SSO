@@ -21,6 +21,7 @@ type Response[T any] struct {
 	List      []T      `json:"list,omitempty"`
 	Object    *T       `json:"object,omitempty"`
 	Meta      Meta     `json:"meta"`
+	Error     string   `json:"error,omitempty"` // Detailed error for debugging
 }
 
 // NewSuccess creates a successful response with an object using Clock
@@ -64,6 +65,20 @@ func NewError[T any](clock clock.Clock, status int, operation string, messages .
 	}
 }
 
+// NewErrorWithDetails creates an error response with detailed error message
+func NewErrorWithDetails[T any](clock clock.Clock, status int, operation string, errorDetails string, messages ...string) *Response[T] {
+	return &Response[T]{
+		Success:   false,
+		Status:    status,
+		Operation: operation,
+		Messages:  messages,
+		Error:     errorDetails,
+		Meta: Meta{
+			Timestamp: clock.Now(),
+		},
+	}
+}
+
 // AddMessage adds a message to the response
 func (r *Response[T]) AddMessage(message string) {
 	r.Messages = append(r.Messages, message)
@@ -71,20 +86,25 @@ func (r *Response[T]) AddMessage(message string) {
 
 // MarshalJSON customizes JSON marshaling to handle empty slices and nil pointers
 func (r *Response[T]) MarshalJSON() ([]byte, error) {
-	type Alias Response[T]
-	aux := &struct {
-		*Alias
-		List   []T `json:"list,omitempty"`
-		Object *T  `json:"object,omitempty"`
-	}{
-		Alias:  (*Alias)(r),
-		List:   r.List,
-		Object: r.Object,
+	// Create a map to have full control over JSON output
+	result := map[string]interface{}{
+		"success":   r.Success,
+		"status":    r.Status,
+		"operation": r.Operation,
+		"messages":  r.Messages,
+		"meta":      r.Meta,
 	}
 
-	if len(r.List) == 0 {
-		aux.List = nil
+	// Add optional fields only if they have values
+	if len(r.List) > 0 {
+		result["list"] = r.List
+	}
+	if r.Object != nil {
+		result["object"] = r.Object
+	}
+	if r.Error != "" {
+		result["error"] = r.Error
 	}
 
-	return json.Marshal(aux)
+	return json.Marshal(result)
 }

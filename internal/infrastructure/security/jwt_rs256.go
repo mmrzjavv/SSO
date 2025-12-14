@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 
 	"sso/internal/usecase/ports"
 )
@@ -34,10 +35,48 @@ func NewJWTServiceRS256(privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey, is
 
 // Sign signs a JWT token with RS256
 func (s *JWTServiceRS256) Sign(claims *ports.TokenClaims) (string, error) {
-	// Encrypt sensitive claims
+	// Encrypt sensitive claims - include all user data
 	claimsData := map[string]interface{}{
-		"sub":       claims.Subject,
-		"is_active": claims.IsActive,
+		"id":                     claims.UserClaims.ID.String(),
+		"birth_date":             claims.UserClaims.BirthDate,
+		"mobile_number":          claims.UserClaims.MobileNumber,
+		"national_identity_code": claims.UserClaims.NationalIdentityCode,
+		"is_active":              claims.UserClaims.IsActive,
+		"phone_number_confirmed": claims.UserClaims.PhoneNumberConfirmed,
+		"shahkar_verification":   claims.UserClaims.ShahkarVerification,
+		"nid_verification":        claims.UserClaims.NIDVerification,
+	}
+
+	// Add optional fields if they exist
+	if claims.UserClaims.FirstName != nil {
+		claimsData["first_name"] = *claims.UserClaims.FirstName
+	}
+	if claims.UserClaims.LastName != nil {
+		claimsData["last_name"] = *claims.UserClaims.LastName
+	}
+	if claims.UserClaims.FatherName != nil {
+		claimsData["father_name"] = *claims.UserClaims.FatherName
+	}
+	if claims.UserClaims.Gender != nil {
+		claimsData["gender"] = *claims.UserClaims.Gender
+	}
+	if claims.UserClaims.DeathStatus != nil {
+		claimsData["death_status"] = *claims.UserClaims.DeathStatus
+	}
+	if claims.UserClaims.IDSerie != nil {
+		claimsData["id_serie"] = *claims.UserClaims.IDSerie
+	}
+	if claims.UserClaims.IDSerial != nil {
+		claimsData["id_serial"] = *claims.UserClaims.IDSerial
+	}
+	if claims.UserClaims.CertificateNumber != nil {
+		claimsData["certificate_number"] = *claims.UserClaims.CertificateNumber
+	}
+	if claims.UserClaims.Email != nil {
+		claimsData["email"] = *claims.UserClaims.Email
+	}
+	if claims.UserClaims.LastLoginAt != nil {
+		claimsData["last_login_at"] = *claims.UserClaims.LastLoginAt
 	}
 
 	claimsJSON, err := json.Marshal(claimsData)
@@ -122,14 +161,96 @@ func (s *JWTServiceRS256) Verify(tokenString string) (*ports.TokenClaims, error)
 	}
 
 	// Extract decrypted claims
-	subject, ok := claimsData["sub"].(string)
+	idStr, ok := claimsData["id"].(string)
 	if !ok {
-		return nil, errors.New("missing or invalid subject")
+		return nil, errors.New("missing or invalid id")
 	}
+
+	userID, err := uuid.Parse(idStr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid user id format: %w", err)
+	}
+
+	// Parse birth_date - JSON marshals time.Time as RFC3339 string
+	var birthDate time.Time
+	if bd, ok := claimsData["birth_date"].(string); ok {
+		birthDate, err = time.Parse(time.RFC3339, bd)
+		if err != nil {
+			// Try other common formats
+			formats := []string{
+				time.RFC3339Nano,
+				"2006-01-02T15:04:05Z07:00",
+				"2006-01-02 15:04:05",
+			}
+			for _, format := range formats {
+				if parsed, parseErr := time.Parse(format, bd); parseErr == nil {
+					birthDate = parsed
+					err = nil
+					break
+				}
+			}
+			if err != nil {
+				return nil, fmt.Errorf("invalid birth_date format: %w", err)
+			}
+		}
+	} else if bd, ok := claimsData["birth_date"].(float64); ok {
+		// Unix timestamp (seconds)
+		birthDate = time.Unix(int64(bd), 0)
+	} else {
+		return nil, errors.New("missing or invalid birth_date")
+	}
+
+	mobileNumber, _ := claimsData["mobile_number"].(string)
+	nationalIDCode, _ := claimsData["national_identity_code"].(string)
 
 	isActive, ok := claimsData["is_active"].(bool)
 	if !ok {
 		return nil, errors.New("missing or invalid is_active")
+	}
+
+	phoneNumberConfirmed, _ := claimsData["phone_number_confirmed"].(bool)
+	shahkarVerification, _ := claimsData["shahkar_verification"].(bool)
+	nidVerification, _ := claimsData["nid_verification"].(bool)
+
+	// Extract optional fields
+	var firstName, lastName, fatherName, gender, deathStatus *string
+	var idSerie, idSerial, certificateNumber, email *string
+	var lastLoginAt *time.Time
+
+	if fn, ok := claimsData["first_name"].(string); ok {
+		firstName = &fn
+	}
+	if ln, ok := claimsData["last_name"].(string); ok {
+		lastName = &ln
+	}
+	if fn, ok := claimsData["father_name"].(string); ok {
+		fatherName = &fn
+	}
+	if g, ok := claimsData["gender"].(string); ok {
+		gender = &g
+	}
+	if ds, ok := claimsData["death_status"].(string); ok {
+		deathStatus = &ds
+	}
+	if is, ok := claimsData["id_serie"].(string); ok {
+		idSerie = &is
+	}
+	if is, ok := claimsData["id_serial"].(string); ok {
+		idSerial = &is
+	}
+	if cn, ok := claimsData["certificate_number"].(string); ok {
+		certificateNumber = &cn
+	}
+	if e, ok := claimsData["email"].(string); ok {
+		email = &e
+	}
+	if lla, ok := claimsData["last_login_at"].(string); ok {
+		if parsed, err := time.Parse(time.RFC3339, lla); err == nil {
+			lastLoginAt = &parsed
+		}
+	} else if lla, ok := claimsData["last_login_at"].(float64); ok {
+		parsed := time.Unix(int64(lla), 0)
+		lastLoginAt = &parsed
 	}
 
 	iss, _ := claims["iss"].(string)
@@ -144,8 +265,26 @@ func (s *JWTServiceRS256) Verify(tokenString string) (*ports.TokenClaims, error)
 	}
 
 	return &ports.TokenClaims{
-		Subject:   subject,
-		IsActive:  isActive,
+		UserClaims: ports.UserClaims{
+			ID:                   userID,
+			BirthDate:            birthDate,
+			MobileNumber:         mobileNumber,
+			NationalIdentityCode: nationalIDCode,
+			FirstName:            firstName,
+			LastName:             lastName,
+			FatherName:           fatherName,
+			Gender:               gender,
+			DeathStatus:          deathStatus,
+			IDSerie:              idSerie,
+			IDSerial:             idSerial,
+			CertificateNumber:    certificateNumber,
+			Email:                email,
+			PhoneNumberConfirmed: phoneNumberConfirmed,
+			IsActive:             isActive,
+			LastLoginAt:          lastLoginAt,
+			ShahkarVerification:  shahkarVerification,
+			NIDVerification:      nidVerification,
+		},
 		Issuer:    iss,
 		Audience:  aud,
 		IssuedAt:  time.Unix(iat, 0),

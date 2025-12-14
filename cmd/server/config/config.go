@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/joho/godotenv"
@@ -11,6 +12,8 @@ type Config struct {
 	Database DatabaseConfig // Database connection settings
 	JWT      JWTConfig      // JWT token settings
 	Server   ServerConfig   // HTTP server settings
+	Redis    RedisConfig    // Redis connection settings
+	SMS      SMSConfig      // SMS service settings
 }
 
 // DatabaseConfig holds SQL Server database connection settings
@@ -33,6 +36,22 @@ type JWTConfig struct {
 // ServerConfig holds HTTP server configuration
 type ServerConfig struct {
 	Port string // Port number to listen on (e.g., "8080")
+}
+
+// RedisConfig holds Redis connection configuration
+type RedisConfig struct {
+	Address  string // Redis server address (e.g., "localhost:6379" or "redis:6379")
+	Password string // Redis password (empty if no password)
+	DB       int    // Redis database number (default: 0)
+}
+
+// SMSConfig holds SMS service configuration
+type SMSConfig struct {
+	APIKey      string // SMS.ir API key
+	Username    string // SMS.ir username (usually same as API key)
+	LineNumber  string // SMS line number (for simple send, optional for verify)
+	TemplateID  int    // SMS template ID for verify endpoint
+	APIBaseURL  string // SMS.ir API base URL
 }
 
 // Load reads configuration from environment variables
@@ -58,7 +77,30 @@ func Load() *Config {
 		Server: ServerConfig{
 			Port: getEnv("PORT", "8080"),
 		},
+		Redis: RedisConfig{
+			Address:  getEnv("REDIS_ADDRESS", "localhost:6379"),
+			Password: os.Getenv("REDIS_PASSWORD"),
+			DB:       getEnvInt("REDIS_DB", 0),
+		},
+		SMS: SMSConfig{
+			APIKey:     getEnv("SMS_API_KEY", "0V5N68fLPZvtOtIxN35XRU5a8MVnTL8gaJrUG7eMmslbadGB"),
+			Username:   getEnv("SMS_USERNAME", "0V5N68fLPZvtOtIxN35XRU5a8MVnTL8gaJrUG7eMmslbadGB"),
+			LineNumber: getEnv("SMS_LINE_NUMBER", ""),
+			TemplateID: getEnvInt("SMS_TEMPLATE_ID", 460318),
+			APIBaseURL: getEnv("SMS_API_BASE_URL", "https://api.sms.ir/v1"),
+		},
 	}
+}
+
+// getEnvInt gets environment variable as integer or returns default value
+func getEnvInt(key string, defaultValue int) int {
+	if value := os.Getenv(key); value != "" {
+		var result int
+		if _, err := fmt.Sscanf(value, "%d", &result); err == nil {
+			return result
+		}
+	}
+	return defaultValue
 }
 
 // getEnv gets environment variable or returns default value

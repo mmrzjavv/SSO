@@ -6,8 +6,8 @@ import (
 	"github.com/google/uuid"
 
 	"sso/internal/infrastructure/audit"
-	uuidgen "sso/internal/shared/uuid"
 	domainerrors "sso/internal/shared/errors"
+	uuidgen "sso/internal/shared/uuid"
 	"sso/internal/usecase/ports"
 )
 
@@ -38,7 +38,7 @@ func (s *AuditServiceImpl) LogLogin(ctx context.Context, userID uuid.UUID, succe
 	if userID != uuid.Nil {
 		userIDPtr = &userID
 	}
-	
+
 	event := audit.AuditEvent{
 		ID:        s.uuidGen.New(),
 		UserID:    userIDPtr,
@@ -87,7 +87,7 @@ func (s *AuditServiceImpl) LogTokenRefresh(ctx context.Context, userID uuid.UUID
 	if userID != uuid.Nil {
 		userIDPtr = &userID
 	}
-	
+
 	event := audit.AuditEvent{
 		ID:        s.uuidGen.New(),
 		UserID:    userIDPtr,
@@ -108,3 +108,30 @@ func (s *AuditServiceImpl) LogTokenRefresh(ctx context.Context, userID uuid.UUID
 	return nil
 }
 
+// LogPasswordChange logs a password change event
+func (s *AuditServiceImpl) LogPasswordChange(ctx context.Context, userID uuid.UUID, success bool, ipAddress, userAgent string, errorMsg string) error {
+	var userIDPtr *uuid.UUID
+	// Only set userID if it's not nil (zero value)
+	if userID != uuid.Nil {
+		userIDPtr = &userID
+	}
+
+	event := audit.AuditEvent{
+		ID:        s.uuidGen.New(),
+		UserID:    userIDPtr,
+		Action:    "password_change",
+		Resource:  "auth",
+		Success:   success,
+		IPAddress: ipAddress,
+		UserAgent: userAgent,
+		Error:     errorMsg,
+		Timestamp: s.clock.Now(),
+	}
+
+	err := s.auditLogger.LogEvent(ctx, event)
+	if err != nil {
+		return domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to log password change event", err)
+	}
+
+	return nil
+}

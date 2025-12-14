@@ -25,6 +25,14 @@ func toNullString(s string) sql.NullString {
 	return sql.NullString{String: s, Valid: true}
 }
 
+// toNullStringPtr converts *string to sql.NullString
+func toNullStringPtr(s *string) sql.NullString {
+	if s == nil || *s == "" {
+		return sql.NullString{Valid: false}
+	}
+	return sql.NullString{String: *s, Valid: true}
+}
+
 // toNullUUIDPtr converts *uuid.UUID to sql.NullString
 func toNullUUIDPtr(u *uuid.UUID) sql.NullString {
 	if u == nil {

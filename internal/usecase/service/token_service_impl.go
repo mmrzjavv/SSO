@@ -35,17 +35,16 @@ func NewTokenService(
 
 // GenerateAccessToken creates a short-lived access token (expires in 15 minutes)
 // Access tokens are used to authenticate API requests
-func (s *TokenServiceImpl) GenerateAccessToken(ctx context.Context, userID uuid.UUID, isActive bool) (string, error) {
+func (s *TokenServiceImpl) GenerateAccessToken(ctx context.Context, user *ports.UserClaims) (string, error) {
 	now := s.clock.Now()
 	expiresAt := now.Add(15 * time.Minute)
 
 	claims := &ports.TokenClaims{
-		Subject:   userID.String(),
-		IsActive:  isActive,
-		Issuer:    s.issuer,
-		Audience:  s.audience,
-		IssuedAt:  now,
-		ExpiresAt: expiresAt,
+		UserClaims: *user,
+		Issuer:     s.issuer,
+		Audience:   s.audience,
+		IssuedAt:   now,
+		ExpiresAt:  expiresAt,
 	}
 
 	token, err := s.jwtService.Sign(claims)
@@ -62,9 +61,12 @@ func (s *TokenServiceImpl) GenerateRefreshToken(ctx context.Context, userID uuid
 	now := s.clock.Now()
 	expiresAt := now.Add(7 * 24 * time.Hour) // 7 days
 
+	// Refresh tokens only need minimal user info
 	claims := &ports.TokenClaims{
-		Subject:   userID.String(),
-		IsActive:  true,
+		UserClaims: ports.UserClaims{
+			ID:       userID,
+			IsActive: true,
+		},
 		Issuer:    s.issuer,
 		Audience:  s.audience,
 		IssuedAt:  now,

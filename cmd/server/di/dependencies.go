@@ -7,11 +7,14 @@ import (
 
 	"sso/internal/delivery/http/handler"
 	"sso/internal/delivery/http/middleware"
+	"sso/internal/infrastructure/http"
 	"sso/internal/infrastructure/persistence/sqlserver"
+	"sso/internal/infrastructure/redis"
 	"sso/internal/infrastructure/security"
 	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
 	"sso/internal/shared/uuid"
+	"sso/internal/usecase/ports"
 	"sso/internal/usecase/service"
 )
 
@@ -21,6 +24,8 @@ type Dependencies struct {
 	JWTMiddleware        *middleware.JWTMiddleware
 	ActiveUserMiddleware *middleware.ActiveUserMiddleware
 	RequestIDMiddleware  *middleware.RequestIDMiddleware
+	RedisService         ports.RedisService      // Redis utility service
+	HTTPClientService    ports.HTTPClientService // HTTP client utility service
 }
 
 // Setup initializes and wires all application dependencies
@@ -33,6 +38,11 @@ func Setup(
 	jwtIssuer string,
 	jwtAudience string,
 	encryptionService *security.AESEncryptionService,
+	redisService ports.RedisService,
+	httpClientService ports.HTTPClientService,
+	smsAPIKey, smsUsername, smsLineNumber string,
+	smsTemplateID int,
+	smsAPIBaseURL string,
 	appLogger logger.Logger,
 ) *Dependencies {
 	appLogger.Info("Initializing base services...")
@@ -62,7 +72,7 @@ func Setup(
 	// Audit service logs all authentication events
 	auditService := service.NewAuditService(auditLogger, uuidGen, clockService)
 	// Auth service coordinates login, logout, and token refresh (includes audit logging)
-	authService := service.NewAuthService(userService, tokenService, sessionService, auditService, clockService)
+	authService := service.NewAuthService(userService, tokenService, sessionService, auditService, clockService, redisService, httpClientService, smsAPIKey, smsUsername, smsLineNumber, smsTemplateID, smsAPIBaseURL)
 	appLogger.Info("Core services initialized")
 
 	appLogger.Info("Initializing handlers...")
@@ -84,6 +94,8 @@ func Setup(
 		JWTMiddleware:        jwtMiddleware,
 		ActiveUserMiddleware: activeUserMiddleware,
 		RequestIDMiddleware:  requestIDMiddleware,
+		RedisService:         redisService,
+		HTTPClientService:    httpClientService,
 	}
 }
 
@@ -105,4 +117,54 @@ func ConnectDatabase(cfg DatabaseConfig) (sqlserver.Connection, error) {
 	}
 
 	return sqlserver.NewConnection(dbConfig)
+}
+
+// RedisConfig holds Redis connection configuration
+type RedisConfig struct {
+	Address  string
+	Password string
+	DB       int
+	Logger   logger.Logger
+}
+
+// ConnectRedis establishes a connection to Redis
+// If connection fails, it returns a no-op Redis client and logs a warning
+// This allows the application to start even when Redis is not available
+func ConnectRedis(cfg RedisConfig) ports.RedisService {
+	redisConfig := redis.Config{
+		Address:  cfg.Address,
+		Password: cfg.Password,
+		DB:       cfg.DB,
+	}
+
+	redisService, err := redis.NewRedisClient(redisConfig)
+	if err != nil {
+		if cfg.Logger != nil {
+			cfg.Logger.Warn("Failed to connect to Redis, using no-op client",
+				logger.NewField("address", cfg.Address),
+				logger.NewField("error", err.Error()),
+			)
+		}
+		return redis.NewNoOpRedisClient()
+	}
+
+	return redisService
+}
+
+// HTTPClientConfig holds HTTP client configuration
+type HTTPClientConfig struct {
+	BaseURL string
+	Timeout time.Duration
+	Logger  logger.Logger
+}
+
+// ConnectHTTPClient creates a new HTTP client service
+func ConnectHTTPClient(cfg HTTPClientConfig) ports.HTTPClientService {
+	httpConfig := http.Config{
+		BaseURL: cfg.BaseURL,
+		Timeout: cfg.Timeout,
+		Logger:  cfg.Logger,
+	}
+
+	return http.NewHTTPClient(httpConfig)
 }

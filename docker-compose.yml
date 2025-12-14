@@ -21,6 +21,24 @@ services:
     networks:
       - sso-network
 
+  redis:
+    image: redis:7-alpine
+    container_name: maskan-redis
+    ports:
+      - "16379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - sso-network
+    restart: unless-stopped
+
   sso-api:
     build:
       context: .
@@ -31,6 +49,9 @@ services:
       - JWT_ISSUER=${JWT_ISSUER:-sso-service}
       - JWT_AUDIENCE=${JWT_AUDIENCE:-sso-clients}
       - PORT=${PORT:-8080}
+      - REDIS_ADDRESS=${REDIS_ADDRESS:-redis:6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - REDIS_DB=${REDIS_DB:-0}
     ports:
       - "8080:8080"
     volumes:
@@ -38,12 +59,15 @@ services:
     depends_on:
       sqlserver:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - sso-network
     restart: unless-stopped
 
 volumes:
   sqlserver_data:
+  redis_data:
 
 networks:
   sso-network:

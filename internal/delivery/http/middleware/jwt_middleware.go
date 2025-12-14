@@ -68,12 +68,13 @@ func (m *JWTMiddleware) RequireAuth() fiber.Handler {
 		}
 
 		// Store claims in context
-		c.Locals("user_id", claims.Subject)
-		c.Locals("is_active", claims.IsActive)
+		c.Locals("user_id", claims.UserClaims.ID.String())
+		c.Locals("is_active", claims.UserClaims.IsActive)
+		c.Locals("user_claims", claims.UserClaims) // Store full user claims for access in handlers
 
 		log.Info("JWT token validated successfully",
-			logger.NewField(logger.FieldUserID, claims.Subject),
-			logger.NewField("is_active", claims.IsActive),
+			logger.NewField(logger.FieldUserID, claims.UserClaims.ID.String()),
+			logger.NewField("is_active", claims.UserClaims.IsActive),
 			logger.NewField(logger.FieldIPAddress, c.IP()),
 		)
 

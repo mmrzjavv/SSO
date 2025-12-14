@@ -6,14 +6,44 @@ IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[us
 BEGIN
     CREATE TABLE [dbo].[users] (
         [id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
-        [email] NVARCHAR(255) NOT NULL UNIQUE,
-        [password_hash] NVARCHAR(500) NOT NULL,
+        
+        -- Required fields
+        [birth_date] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [mobile_number] NVARCHAR(20) NOT NULL,
+        [national_identity_code] NVARCHAR(20) NOT NULL,
+        [password_hash] NVARCHAR(500) NULL,
+        
+        -- Optional personal info
+        [first_name] NVARCHAR(100) NULL,
+        [last_name] NVARCHAR(100) NULL,
+        [father_name] NVARCHAR(100) NULL,
+        [gender] NVARCHAR(20) NULL,
+        [death_status] NVARCHAR(50) NULL,
+        
+        -- Optional ID fields
+        [id_serie] NVARCHAR(50) NULL,
+        [id_serial] NVARCHAR(50) NULL,
+        [certificate_number] NVARCHAR(50) NULL,
+        
+        -- Optional contact
+        [email] NVARCHAR(255) NULL,
+        
+        -- Status fields
+        [phone_number_confirmed] BIT NOT NULL DEFAULT 0,
         [is_active] BIT NOT NULL DEFAULT 1,
         [last_login_at] DATETIME2 NULL,
+        
+        -- Verification fields
+        [shahkar_verification] BIT NOT NULL DEFAULT 0,
+        [nid_verification] BIT NOT NULL DEFAULT 0,
+        
+        -- Timestamps
         [created_at] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
         [updated_at] DATETIME2 NOT NULL DEFAULT GETUTCDATE()
     );
     
+    CREATE INDEX IX_users_mobile_number ON [dbo].[users]([mobile_number]);
+    CREATE INDEX IX_users_national_identity_code ON [dbo].[users]([national_identity_code]);
     CREATE INDEX IX_users_email ON [dbo].[users]([email]);
     CREATE INDEX IX_users_is_active ON [dbo].[users]([is_active]);
 END

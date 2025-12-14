@@ -56,8 +56,8 @@ func (m *ErrorMapperImpl) MapError(c *fiber.Ctx, err error, operation string) er
 		logger.NewField("path", c.Path()),
 	)
 
-	// Return error response with user-friendly message
-	resp := response.NewError[interface{}](m.clock, status, operation, appErr.ClientMessage)
+	// Return error response with user-friendly message and detailed error for debugging
+	resp := response.NewErrorWithDetails[interface{}](m.clock, status, operation, appErr.InternalMessage, appErr.ClientMessage)
 	return c.Status(status).JSON(resp)
 }
 
@@ -71,11 +71,21 @@ func (m *ErrorMapperImpl) convertToAppError(err error) *domainerrors.AppError {
 		return domainerrors.ConvertDomainErrorToAppError(domainErr)
 	}
 
+	// Check if it's already an AppError
+	appErr, ok := err.(*domainerrors.AppError)
+	if ok {
+		return appErr
+	}
+
 	// Unknown error - treat as internal error
+	errorMsg := err.Error()
+	if errorMsg == "" {
+		errorMsg = "Unknown error occurred"
+	}
 	return domainerrors.NewAppError(
 		domainerrors.ErrCodeInternal,
 		messages.Get(messages.CodeInternalError),
-		err.Error(),
+		errorMsg,
 	)
 }
 
