@@ -103,3 +103,4 @@ func (s *AESEncryptionService) DecryptString(encryptedData string) (string, erro
 
 	return string(decrypted), nil
 }
+

@@ -6,38 +6,40 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// Config holds all application configuration
+// Config holds all application configuration loaded from environment variables
 type Config struct {
-	Database DatabaseConfig
-	JWT      JWTConfig
-	Server   ServerConfig
+	Database DatabaseConfig // Database connection settings
+	JWT      JWTConfig      // JWT token settings
+	Server   ServerConfig   // HTTP server settings
 }
 
-// DatabaseConfig holds database configuration
+// DatabaseConfig holds SQL Server database connection settings
 type DatabaseConfig struct {
-	ConnectionString string
-	MaxOpenConns     int
-	MaxIdleConns     int
-	ConnMaxLifetime  int
+	ConnectionString string // SQL Server connection string
+	MaxOpenConns     int    // Maximum number of open connections
+	MaxIdleConns     int    // Maximum number of idle connections
+	ConnMaxLifetime  int    // Connection max lifetime in hours
 }
 
-// JWTConfig holds JWT configuration
+// JWTConfig holds JWT token configuration
 type JWTConfig struct {
-	Issuer         string
-	Audience       string
-	PrivateKeyPath string
-	PublicKeyPath  string
-	EncryptionKey  string // AES encryption key (base64 encoded, 16/24/32 bytes)
+	Issuer         string // JWT issuer (who created the token)
+	Audience       string // JWT audience (who the token is for)
+	PrivateKeyPath string // Path to RSA private key file (for signing tokens)
+	PublicKeyPath  string // Path to RSA public key file (for verifying tokens)
+	EncryptionKey  string // AES encryption key for JWT claims (base64 encoded, 32 bytes for AES-256)
 }
 
-// ServerConfig holds server configuration
+// ServerConfig holds HTTP server configuration
 type ServerConfig struct {
-	Port string
+	Port string // Port number to listen on (e.g., "8080")
 }
 
-// Load loads configuration from environment variables
+// Load reads configuration from environment variables
+// It loads from .env file if present, then overrides with actual environment variables
+// Returns a Config struct with all settings
 func Load() *Config {
-	_ = godotenv.Load()
+	_ = godotenv.Load() // Load .env file (ignore errors if file doesn't exist)
 
 	return &Config{
 		Database: DatabaseConfig{

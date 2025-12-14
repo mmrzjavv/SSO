@@ -12,7 +12,6 @@ import (
 	"sso/internal/shared/clock"
 	"sso/internal/shared/logger"
 	"sso/internal/shared/uuid"
-	"sso/internal/usecase/auth"
 	"sso/internal/usecase/service"
 )
 
@@ -25,6 +24,8 @@ type Dependencies struct {
 }
 
 // Setup initializes and wires all application dependencies
+// This function creates all services, repositories, handlers, and middleware
+// and connects them together following dependency injection principles
 func Setup(
 	dbConn sqlserver.Connection,
 	privateKey *rsa.PrivateKey,
@@ -52,22 +53,23 @@ func Setup(
 	appLogger.Info("Security services initialized")
 
 	appLogger.Info("Initializing core services...")
+	// User service handles user operations (get, verify password)
 	userService := service.NewUserService(userRepo, passwordHasher)
+	// Token service handles JWT token generation and validation
 	tokenService := service.NewTokenService(jwtService, clockService, jwtIssuer, jwtAudience)
+	// Session service manages user sessions in the database
 	sessionService := service.NewSessionService(sessionRepo, tokenHasher)
+	// Audit service logs all authentication events
 	auditService := service.NewAuditService(auditLogger, uuidGen, clockService)
-	authService := service.NewAuthService(userService, tokenService, sessionService, clockService)
+	// Auth service coordinates login, logout, and token refresh (includes audit logging)
+	authService := service.NewAuthService(userService, tokenService, sessionService, auditService, clockService)
 	appLogger.Info("Core services initialized")
 
-	appLogger.Info("Initializing use cases...")
-	loginUseCase := auth.NewLoginUseCase(authService, auditService)
-	refreshUseCase := auth.NewRefreshTokenUseCase(authService, auditService)
-	logoutUseCase := auth.NewLogoutUseCase(authService, auditService)
-	appLogger.Info("Use cases initialized")
-
 	appLogger.Info("Initializing handlers...")
+	// Error mapper converts domain errors to HTTP responses
 	errorMapper := handler.NewErrorMapper(clockService, appLogger)
-	authHandler := handler.NewAuthHandler(loginUseCase, refreshUseCase, logoutUseCase, clockService, errorMapper)
+	// Auth handler handles HTTP requests for authentication endpoints
+	authHandler := handler.NewAuthHandler(authService, clockService, errorMapper)
 	appLogger.Info("Handlers initialized")
 
 	appLogger.Info("Initializing middleware...")

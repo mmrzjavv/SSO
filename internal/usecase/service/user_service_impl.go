@@ -11,13 +11,14 @@ import (
 	"sso/internal/usecase/ports"
 )
 
-// UserServiceImpl implements UserService
+// UserServiceImpl handles user-related operations
+// It provides methods to find users and verify passwords
 type UserServiceImpl struct {
-	userRepo repository.UserRepository
-	hasher   ports.PasswordHasher
+	userRepo repository.UserRepository // Database access for users
+	hasher   ports.PasswordHasher      // Password hashing/verification (Argon2id)
 }
 
-// NewUserService creates a new user service implementation
+// NewUserService creates a new user service
 func NewUserService(
 	userRepo repository.UserRepository,
 	hasher ports.PasswordHasher,
@@ -28,7 +29,7 @@ func NewUserService(
 	}
 }
 
-// GetByID retrieves a user by ID
+// GetByID finds a user by their unique ID
 func (s *UserServiceImpl) GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	user, err := s.userRepo.GetByID(id)
 	if err != nil {
@@ -37,7 +38,7 @@ func (s *UserServiceImpl) GetByID(ctx context.Context, id uuid.UUID) (*entity.Us
 	return user, nil
 }
 
-// GetByEmail retrieves a user by email
+// GetByEmail finds a user by their email address
 func (s *UserServiceImpl) GetByEmail(ctx context.Context, email string) (*entity.User, error) {
 	user, err := s.userRepo.GetByEmail(email)
 	if err != nil {
@@ -46,8 +47,8 @@ func (s *UserServiceImpl) GetByEmail(ctx context.Context, email string) (*entity
 	return user, nil
 }
 
-// VerifyPassword verifies a user's password
+// VerifyPassword checks if the provided password matches the user's stored password hash
+// Returns true if password is correct, false otherwise
 func (s *UserServiceImpl) VerifyPassword(ctx context.Context, user *entity.User, password string) (bool, error) {
 	return s.hasher.Verify(user.PasswordHash, password), nil
 }
-

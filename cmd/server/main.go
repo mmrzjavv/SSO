@@ -91,24 +91,28 @@ func SwaggerRefreshToken() {}
 // @Router /api/v1/auth/logout [post]
 func SwaggerLogout() {}
 
-// main initializes and starts the SSO service
+// main is the entry point of the SSO service
+// It initializes all components in this order:
+// 1. Load configuration from environment variables
+// 2. Connect to database
+// 3. Run database migrations
+// 4. Load JWT keys (RSA public/private keys)
+// 5. Initialize encryption service (for JWT claims)
+// 6. Setup all dependencies (services, handlers, middleware)
+// 7. Setup HTTP server and routes
+// 8. Start the server
 func main() {
 	logger := logger.NewSimpleLogger()
-	logger.Info("Starting SSO service initialization...")
+	logger.Info("Starting SSO service...")
 
-	logger.Info("Loading application configuration...")
+	// Step 1: Load configuration from .env file
 	cfg := config.Load()
-	logger.Info("Configuration loaded successfully",
+	logger.Info("Configuration loaded",
 		sharedlogger.NewField("port", cfg.Server.Port),
 		sharedlogger.NewField("jwt_issuer", cfg.JWT.Issuer),
-		sharedlogger.NewField("jwt_audience", cfg.JWT.Audience),
 	)
 
-	logger.Info("Connecting to database...",
-		sharedlogger.NewField("max_open_conns", cfg.Database.MaxOpenConns),
-		sharedlogger.NewField("max_idle_conns", cfg.Database.MaxIdleConns),
-		sharedlogger.NewField("conn_max_lifetime_hours", cfg.Database.ConnMaxLifetime),
-	)
+	// Step 2: Connect to SQL Server database
 	dbConn, err := di.ConnectDatabase(di.DatabaseConfig{
 		ConnectionString: cfg.Database.ConnectionString,
 		MaxOpenConns:     cfg.Database.MaxOpenConns,
@@ -116,89 +120,54 @@ func main() {
 		ConnMaxLifetime:  time.Duration(cfg.Database.ConnMaxLifetime) * time.Hour,
 	})
 	if err != nil {
-		logger.Error("Failed to connect to database",
-			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-		)
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
-	defer func() {
-		logger.Info("Closing database connection...")
-		if err := dbConn.Close(); err != nil {
-			logger.Error("Error closing database connection",
-				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-			)
-		} else {
-			logger.Info("Database connection closed successfully")
-		}
-	}()
-	logger.Info("Database connection established successfully")
+	defer dbConn.Close()
+	logger.Info("Database connected")
 
-	logger.Info("Starting database migrations...")
+	// Step 3: Run database migrations (create tables if needed)
 	if err := migration.RunMigrations(dbConn, logger); err != nil {
-		logger.Error("Database migrations failed",
-			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-		)
-		log.Fatalf("Failed to run database migrations: %v", err)
+		log.Fatalf("Failed to run migrations: %v", err)
 	}
-	logger.Info("Database migrations completed successfully")
+	logger.Info("Migrations completed")
 
-	logger.Info("Loading JWT keys...",
-		sharedlogger.NewField("private_key_path", cfg.JWT.PrivateKeyPath),
-		sharedlogger.NewField("public_key_path", cfg.JWT.PublicKeyPath),
-	)
+	// Step 4: Load RSA keys for JWT signing/verification
 	privateKey, publicKey, err := jwt.LoadKeys(cfg.JWT.PrivateKeyPath, cfg.JWT.PublicKeyPath)
 	if err != nil {
-		logger.Error("Failed to load JWT keys",
-			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-		)
 		log.Fatalf("Failed to load JWT keys: %v", err)
 	}
-	logger.Info("JWT keys loaded successfully")
+	logger.Info("JWT keys loaded")
 
-	// Initialize encryption service
+	// Step 5: Initialize encryption service for JWT claims encryption
+	// This encrypts sensitive data inside JWT tokens (like user ID)
 	var encryptionService *security.AESEncryptionService
 	if cfg.JWT.EncryptionKey != "" {
-		logger.Info("Initializing encryption service...")
+		// Use provided encryption key from environment
 		encryptionKey, err := base64.RawURLEncoding.DecodeString(cfg.JWT.EncryptionKey)
 		if err != nil {
-			logger.Error("Failed to decode encryption key",
-				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-			)
 			log.Fatalf("Failed to decode encryption key: %v", err)
 		}
-
 		encryptionService, err = security.NewAESEncryptionService(encryptionKey)
 		if err != nil {
-			logger.Error("Failed to create encryption service",
-				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-			)
 			log.Fatalf("Failed to create encryption service: %v", err)
 		}
-		logger.Info("Encryption service initialized successfully with provided key")
+		logger.Info("Encryption service initialized")
 	} else {
-		logger.Warn("JWT_ENCRYPTION_KEY not provided, generating temporary encryption key (NOT suitable for production)")
-		// Generate a temporary encryption key for development
-		// WARNING: This key will change on every restart, making old tokens invalid
-		tempKey := make([]byte, 32) // AES-256
+		// Development mode: generate temporary key (NOT for production!)
+		// WARNING: This key changes on every restart, making old tokens invalid
+		logger.Warn("No JWT_ENCRYPTION_KEY provided - using temporary key (development only)")
+		tempKey := make([]byte, 32) // AES-256 requires 32 bytes
 		if _, err := rand.Read(tempKey); err != nil {
-			logger.Error("Failed to generate temporary encryption key",
-				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-			)
-			log.Fatalf("Failed to generate temporary encryption key: %v", err)
+			log.Fatalf("Failed to generate temporary key: %v", err)
 		}
-
-		var err error
 		encryptionService, err = security.NewAESEncryptionService(tempKey)
 		if err != nil {
-			logger.Error("Failed to create encryption service",
-				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-			)
 			log.Fatalf("Failed to create encryption service: %v", err)
 		}
-		logger.Warn("Temporary encryption service initialized - set JWT_ENCRYPTION_KEY in .env for production")
 	}
 
-	logger.Info("Setting up dependencies and services...")
+	// Step 6: Setup all dependencies (repositories, services, handlers, middleware)
+	// This wires everything together using dependency injection
 	deps := di.Setup(
 		dbConn,
 		privateKey,
@@ -208,29 +177,19 @@ func main() {
 		encryptionService,
 		logger,
 	)
-	logger.Info("Dependencies and services initialized successfully")
+	logger.Info("Dependencies initialized")
 
-	logger.Info("Initializing Fiber application...")
+	// Step 7: Create HTTP server and setup routes
 	app := fiber.New(fiber.Config{
 		AppName: "SSO Service",
 	})
-	logger.Info("Fiber application created successfully")
+	middleware.Setup(app, deps)     // Add middleware (JWT auth, request ID, etc.)
+	router.Setup(app, deps, dbConn) // Add routes (login, refresh, logout, health, swagger)
+	logger.Info("Server configured")
 
-	logger.Info("Setting up middleware...")
-	middleware.Setup(app, deps)
-	logger.Info("Middleware setup completed successfully")
-
-	logger.Info("Setting up routes...")
-	router.Setup(app, deps, dbConn)
-	logger.Info("Routes setup completed successfully")
-
-	logger.Info("Starting HTTP server...",
-		sharedlogger.NewField("port", cfg.Server.Port),
-	)
+	// Step 8: Start the HTTP server
+	logger.Info("Starting server", sharedlogger.NewField("port", cfg.Server.Port))
 	if err := server.Start(app, cfg.Server.Port, logger); err != nil {
-		logger.Error("Server startup failed",
-			sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
-		)
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
