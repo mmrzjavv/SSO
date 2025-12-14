@@ -79,7 +79,7 @@ func Setup(
 	// Error mapper converts domain errors to HTTP responses
 	errorMapper := handler.NewErrorMapper(clockService, appLogger)
 	// Auth handler handles HTTP requests for authentication endpoints
-	authHandler := handler.NewAuthHandler(authService, userService, clockService, errorMapper)
+	authHandler := handler.NewAuthHandler(authService, userService, clockService, errorMapper, appLogger)
 	appLogger.Info("Handlers initialized")
 
 	appLogger.Info("Initializing middleware...")

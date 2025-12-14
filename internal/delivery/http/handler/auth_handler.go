@@ -6,6 +6,7 @@ import (
 
 	"sso/internal/delivery/http/dto"
 	"sso/internal/shared/clock"
+	"sso/internal/shared/logger"
 	"sso/internal/shared/messages"
 	"sso/internal/shared/response"
 	"sso/internal/usecase/ports"
@@ -18,6 +19,7 @@ type AuthHandler struct {
 	userService ports.UserService
 	clock       clock.Clock
 	errorMapper ErrorMapper
+	logger      logger.Logger
 }
 
 // NewAuthHandler creates a new authentication handler
@@ -26,12 +28,14 @@ func NewAuthHandler(
 	userService ports.UserService,
 	clock clock.Clock,
 	errorMapper ErrorMapper,
+	logger logger.Logger,
 ) *AuthHandler {
 	return &AuthHandler{
 		authService: authService,
 		userService: userService,
 		clock:       clock,
 		errorMapper: errorMapper,
+		logger:      logger,
 	}
 }
 
@@ -53,6 +57,18 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "login")
 	}
+
+	// Log successful login
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Login successful",
+		logger.NewField(logger.FieldOperation, "login"),
+		logger.NewField(logger.FieldUserID, resp.UserID),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("mobile_number", req.MobileNumber),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
 
 	// Return success response with tokens
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "login", resp)
@@ -78,6 +94,17 @@ func (h *AuthHandler) RefreshToken(c *fiber.Ctx) error {
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "refresh_token")
 	}
+
+	// Log successful token refresh
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Token refresh successful",
+		logger.NewField(logger.FieldOperation, "refresh_token"),
+		logger.NewField(logger.FieldUserID, resp.UserID),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
 
 	// Return success response with new tokens
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "refresh_token", resp)
@@ -114,6 +141,17 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "logout")
 	}
+
+	// Log successful logout
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Logout successful",
+		logger.NewField(logger.FieldOperation, "logout"),
+		logger.NewField(logger.FieldUserID, userIDStr),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
 
 	// Return success response
 	var empty interface{}
@@ -159,6 +197,17 @@ func (h *AuthHandler) GetProfile(c *fiber.Ctx) error {
 		UpdatedAt:   user.UpdatedAt,
 	}
 
+	// Log successful profile retrieval
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Get profile successful",
+		logger.NewField(logger.FieldOperation, "get_profile"),
+		logger.NewField(logger.FieldUserID, userIDStr),
+		logger.NewField(logger.FieldIPAddress, c.IP()),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
+
 	// Return success response
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "get_profile", &userResp)
 	successResp.AddMessage(messages.Get(messages.CodeGetProfileSuccess))
@@ -183,6 +232,17 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "register")
 	}
+
+	// Log successful registration initiation
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Registration OTP sent successfully",
+		logger.NewField(logger.FieldOperation, "register"),
+		logger.NewField("mobile_number", req.MobileNumber),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
 
 	// Return success response
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "register", resp)
@@ -209,6 +269,18 @@ func (h *AuthHandler) VerifyOTP(c *fiber.Ctx) error {
 		return h.errorMapper.MapError(c, err, "verify_otp")
 	}
 
+	// Log successful OTP verification and user registration
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("OTP verification and user registration successful",
+		logger.NewField(logger.FieldOperation, "verify_otp"),
+		logger.NewField(logger.FieldUserID, resp.UserID),
+		logger.NewField("mobile_number", req.MobileNumber),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
+
 	// Return success response
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "verify_otp", resp)
 	successResp.AddMessage(messages.Get(messages.CodeUserRegisteredSuccess))
@@ -234,6 +306,17 @@ func (h *AuthHandler) SendOTPForLogin(c *fiber.Ctx) error {
 		return h.errorMapper.MapError(c, err, "send_otp")
 	}
 
+	// Log successful OTP send for login
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("OTP sent for login successfully",
+		logger.NewField(logger.FieldOperation, "send_otp"),
+		logger.NewField("mobile_number", req.MobileNumber),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
+
 	// Return success response
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "send_otp", resp)
 	successResp.AddMessage(messages.Get(messages.CodeOTPSentSuccess))
@@ -258,6 +341,18 @@ func (h *AuthHandler) LoginWithOTP(c *fiber.Ctx) error {
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "login_with_otp")
 	}
+
+	// Log successful OTP login
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Login with OTP successful",
+		logger.NewField(logger.FieldOperation, "login_with_otp"),
+		logger.NewField(logger.FieldUserID, resp.UserID),
+		logger.NewField("mobile_number", req.MobileNumber),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
 
 	// Return success response with tokens
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "login_with_otp", resp)
@@ -294,6 +389,17 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "change_password")
 	}
+
+	// Log successful password change
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Password change successful",
+		logger.NewField(logger.FieldOperation, "change_password"),
+		logger.NewField(logger.FieldUserID, userIDStr),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
 
 	// Return success response
 	var empty interface{}
@@ -332,6 +438,18 @@ func (h *AuthHandler) AdminChangePassword(c *fiber.Ctx) error {
 	if err != nil {
 		return h.errorMapper.MapError(c, err, "admin_change_password")
 	}
+
+	// Log successful admin password change
+	requestID := c.Get("X-Request-ID", "")
+	log := h.logger.WithRequestID(requestID)
+	log.Info("Admin password change successful",
+		logger.NewField(logger.FieldOperation, "admin_change_password"),
+		logger.NewField("admin_user_id", adminUserIDStr),
+		logger.NewField("target_user_id", req.UserID),
+		logger.NewField(logger.FieldIPAddress, ipAddress),
+		logger.NewField("method", c.Method()),
+		logger.NewField("path", c.Path()),
+	)
 
 	// Return success response
 	var empty interface{}
