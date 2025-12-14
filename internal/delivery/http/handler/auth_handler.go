@@ -75,6 +75,7 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	}
 
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "login", resp)
+	successResp.AddMessage(messages.Get(messages.CodeLoginSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
@@ -114,6 +115,7 @@ func (h *AuthHandler) RefreshToken(c *fiber.Ctx) error {
 	}
 
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "refresh_token", resp)
+	successResp.AddMessage(messages.Get(messages.CodeRefreshSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 
@@ -166,6 +168,7 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	var empty interface{}
 	emptyPtr := &empty
 	successResp := response.NewSuccess(h.clock, fiber.StatusOK, "logout", emptyPtr)
+	successResp.AddMessage(messages.Get(messages.CodeLogoutSuccess))
 	return c.Status(fiber.StatusOK).JSON(successResp)
 }
 

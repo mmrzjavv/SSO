@@ -4,6 +4,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -48,11 +49,15 @@ func (s *JWTServiceRS256) Sign(claims *ports.TokenClaims) (string, error) {
 	if s.encryptionService != nil {
 		encryptedClaims, err = s.encryptionService.EncryptString(string(claimsJSON))
 		if err != nil {
-			return "", errors.New("failed to encrypt claims")
+			return "", fmt.Errorf("failed to encrypt claims: %w", err)
+		}
+		// Verify encryption worked - encrypted data should not be readable JSON
+		if len(encryptedClaims) == 0 {
+			return "", errors.New("encryption produced empty result")
 		}
 	} else {
-		// Fallback: base64 encode if encryption is not available
-		encryptedClaims = string(claimsJSON)
+		// No encryption service available - this should not happen in production
+		return "", errors.New("encryption service is required but not available")
 	}
 
 	// Create JWT with encrypted claims
@@ -102,21 +107,18 @@ func (s *JWTServiceRS256) Verify(tokenString string) (*ports.TokenClaims, error)
 	}
 
 	// Decrypt claims
-	var claimsData map[string]interface{}
-	if s.encryptionService != nil {
-		decryptedJSON, err := s.encryptionService.DecryptString(encryptedClaims)
-		if err != nil {
-			return nil, errors.New("failed to decrypt claims")
-		}
+	if s.encryptionService == nil {
+		return nil, errors.New("encryption service is required but not available")
+	}
 
-		if err := json.Unmarshal([]byte(decryptedJSON), &claimsData); err != nil {
-			return nil, errors.New("failed to unmarshal decrypted claims")
-		}
-	} else {
-		// Fallback: direct unmarshal if encryption is not available
-		if err := json.Unmarshal([]byte(encryptedClaims), &claimsData); err != nil {
-			return nil, errors.New("failed to unmarshal claims")
-		}
+	decryptedJSON, err := s.encryptionService.DecryptString(encryptedClaims)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt claims: %w", err)
+	}
+
+	var claimsData map[string]interface{}
+	if err := json.Unmarshal([]byte(decryptedJSON), &claimsData); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal decrypted claims: %w", err)
 	}
 
 	// Extract decrypted claims

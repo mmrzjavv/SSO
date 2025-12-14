@@ -22,6 +22,7 @@ package main
 // @description Type "Bearer" followed by a space and JWT token.
 
 import (
+	"crypto/rand"
 	"encoding/base64"
 	"log"
 	"time"
@@ -173,9 +174,28 @@ func main() {
 			)
 			log.Fatalf("Failed to create encryption service: %v", err)
 		}
-		logger.Info("Encryption service initialized successfully")
+		logger.Info("Encryption service initialized successfully with provided key")
 	} else {
-		logger.Warn("JWT_ENCRYPTION_KEY not provided, JWT claims will not be encrypted")
+		logger.Warn("JWT_ENCRYPTION_KEY not provided, generating temporary encryption key (NOT suitable for production)")
+		// Generate a temporary encryption key for development
+		// WARNING: This key will change on every restart, making old tokens invalid
+		tempKey := make([]byte, 32) // AES-256
+		if _, err := rand.Read(tempKey); err != nil {
+			logger.Error("Failed to generate temporary encryption key",
+				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+			)
+			log.Fatalf("Failed to generate temporary encryption key: %v", err)
+		}
+
+		var err error
+		encryptionService, err = security.NewAESEncryptionService(tempKey)
+		if err != nil {
+			logger.Error("Failed to create encryption service",
+				sharedlogger.NewField(sharedlogger.FieldError, err.Error()),
+			)
+			log.Fatalf("Failed to create encryption service: %v", err)
+		}
+		logger.Warn("Temporary encryption service initialized - set JWT_ENCRYPTION_KEY in .env for production")
 	}
 
 	logger.Info("Setting up dependencies and services...")
