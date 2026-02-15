@@ -13,6 +13,32 @@ import (
 	"sso/internal/domain/entity"
 )
 
+// normalizeMobileNumber converts Iranian mobile numbers to canonical format (09xxxxxxxxx).
+// Handles: 09123456789, 9123456789, +989123456789, 00989123456789, 0912 345 6789
+func normalizeMobileNumber(s string) string {
+	// Extract digits only
+	var digits strings.Builder
+	for _, r := range strings.TrimSpace(s) {
+		if r >= '0' && r <= '9' {
+			digits.WriteRune(r)
+		}
+	}
+	s = digits.String()
+	// Remove Iran country code prefix (98) if present
+	if len(s) == 12 && strings.HasPrefix(s, "98") {
+		s = s[2:]
+	}
+	// Remove leading 0 if present (0912... -> 912...)
+	if len(s) == 11 && s[0] == '0' {
+		s = s[1:]
+	}
+	// Canonical form: 09xxxxxxxxx (11 digits)
+	if len(s) == 10 && s[0] == '9' {
+		return "0" + s
+	}
+	return s
+}
+
 // runAsync executes a function in the background (Goroutine).
 // It acts as a "Fire-and-Forget" wrapper.
 // Usage: runAsync(func() { ... })

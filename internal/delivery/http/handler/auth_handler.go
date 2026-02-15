@@ -31,6 +31,16 @@ func NewAuthHandler(
 
 // Login handles POST /api/v1/auth/login
 // It parses the login request, calls the auth service, and returns tokens
+// @Summary      Login with mobile number and password
+// @Description  Authenticate user with mobile number and password, returns access and refresh tokens
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body dto.LoginRequest true "Login credentials"
+// @Success      200 {object} map[string]interface{} "Returns tokens and user info"
+// @Failure      400 {object} map[string]interface{} "Invalid input"
+// @Failure      401 {object} map[string]interface{} "Invalid credentials"
+// @Router       /api/v1/auth/login [post]
 func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.LoginRequest
@@ -68,6 +78,16 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 
 // RefreshToken handles POST /api/v1/auth/refresh
 // It validates the refresh token and returns new access/refresh tokens
+// @Summary      Refresh access token
+// @Description  Exchange refresh token for new access and refresh tokens
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body dto.RefreshTokenRequest true "Refresh token"
+// @Success      200 {object} map[string]interface{} "Returns new tokens"
+// @Failure      400 {object} map[string]interface{} "Invalid input"
+// @Failure      401 {object} map[string]interface{} "Invalid or expired refresh token"
+// @Router       /api/v1/auth/refresh [post]
 func (h *AuthHandler) RefreshToken(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.RefreshTokenRequest
@@ -104,6 +124,17 @@ func (h *AuthHandler) RefreshToken(c *fiber.Ctx) error {
 
 // Logout handles POST /api/v1/auth/logout
 // It revokes the user's session (requires authentication)
+// @Summary      Logout
+// @Description  Revoke the current session (requires valid JWT)
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request body dto.LogoutRequest true "Refresh token to revoke"
+// @Success      200 {object} map[string]interface{} "Logout successful"
+// @Failure      400 {object} map[string]interface{} "Invalid input"
+// @Failure      401 {object} map[string]interface{} "Unauthorized"
+// @Router       /api/v1/auth/logout [post]
 func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.LogoutRequest
@@ -153,6 +184,15 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 
 // GetProfile handles GET /api/v1/auth/me
 // It returns the current user's data based on JWT token
+// @Summary      Get current user profile
+// @Description  Returns the authenticated user's profile data (requires valid JWT)
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200 {object} map[string]interface{} "User profile with object containing UserResponse"
+// @Failure      401 {object} map[string]interface{} "Unauthorized"
+// @Router       /api/v1/auth/me [get]
 func (h *AuthHandler) GetProfile(c *fiber.Ctx) error {
 	// Get user ID from JWT middleware (set by RequireAuth middleware)
 	userID := c.Locals("user_id")
@@ -206,6 +246,15 @@ func (h *AuthHandler) GetProfile(c *fiber.Ctx) error {
 
 // Register handles POST /api/v1/auth/register
 // It validates user data, generates OTP, sends SMS, and stores OTP in Redis
+// @Summary      Register new user
+// @Description  Initiate registration by sending OTP to mobile number
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body dto.RegisterRequest true "Registration data"
+// @Success      200 {object} map[string]interface{} "OTP sent to mobile"
+// @Failure      400 {object} map[string]interface{} "Invalid input"
+// @Router       /api/v1/auth/register [post]
 func (h *AuthHandler) Register(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.RegisterRequest
@@ -242,6 +291,15 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 
 // VerifyOTP handles POST /api/v1/auth/verify-otp
 // It verifies the OTP code and creates the user account
+// @Summary      Verify OTP and complete registration
+// @Description  Verify OTP code and create user account
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body dto.VerifyOTPRequest true "OTP verification data"
+// @Success      200 {object} map[string]interface{} "User created, returns user_id"
+// @Failure      400 {object} map[string]interface{} "Invalid or expired OTP"
+// @Router       /api/v1/auth/verify-otp [post]
 func (h *AuthHandler) VerifyOTP(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.VerifyOTPRequest
@@ -279,6 +337,15 @@ func (h *AuthHandler) VerifyOTP(c *fiber.Ctx) error {
 
 // SendOTPForLogin handles POST /api/v1/auth/send-otp
 // It sends an OTP code to the user's mobile number for login
+// @Summary      Send OTP for login
+// @Description  Send OTP code to mobile number for passwordless login
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body dto.SendOTPForLoginRequest true "Mobile number"
+// @Success      200 {object} map[string]interface{} "OTP sent"
+// @Failure      400 {object} map[string]interface{} "Invalid input"
+// @Router       /api/v1/auth/send-otp [post]
 func (h *AuthHandler) SendOTPForLogin(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.SendOTPForLoginRequest
@@ -315,6 +382,15 @@ func (h *AuthHandler) SendOTPForLogin(c *fiber.Ctx) error {
 
 // LoginWithOTP handles POST /api/v1/auth/login-with-otp
 // It authenticates a user using mobile number and OTP code
+// @Summary      Login with OTP
+// @Description  Authenticate using mobile number and OTP code
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body dto.LoginWithOTPRequest true "Mobile and OTP"
+// @Success      200 {object} map[string]interface{} "Returns tokens"
+// @Failure      400 {object} map[string]interface{} "Invalid or expired OTP"
+// @Router       /api/v1/auth/login-with-otp [post]
 func (h *AuthHandler) LoginWithOTP(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.LoginWithOTPRequest
@@ -352,6 +428,17 @@ func (h *AuthHandler) LoginWithOTP(c *fiber.Ctx) error {
 
 // ChangePassword handles POST /api/v1/auth/change-password
 // It allows a user to change their own password (requires authentication)
+// @Summary      Change own password
+// @Description  Change authenticated user's password (requires valid JWT)
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request body dto.ChangePasswordRequest true "Current and new password"
+// @Success      200 {object} map[string]interface{} "Password changed"
+// @Failure      400 {object} map[string]interface{} "Invalid input"
+// @Failure      401 {object} map[string]interface{} "Unauthorized"
+// @Router       /api/v1/auth/change-password [post]
 func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.ChangePasswordRequest
@@ -401,6 +488,17 @@ func (h *AuthHandler) ChangePassword(c *fiber.Ctx) error {
 
 // AdminChangePassword handles POST /api/v1/auth/admin/change-password
 // It allows an admin to change any user's password (requires authentication)
+// @Summary      Admin change user password
+// @Description  Admin can change any user's password (requires valid JWT)
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request body dto.AdminChangePasswordRequest true "User ID and new password"
+// @Success      200 {object} map[string]interface{} "Password changed"
+// @Failure      400 {object} map[string]interface{} "Invalid input"
+// @Failure      401 {object} map[string]interface{} "Unauthorized"
+// @Router       /api/v1/auth/admin/change-password [post]
 func (h *AuthHandler) AdminChangePassword(c *fiber.Ctx) error {
 	// Parse request body
 	var req dto.AdminChangePasswordRequest

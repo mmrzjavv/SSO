@@ -43,6 +43,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -392,8 +394,9 @@ func (s *AuthService) Logout(ctx context.Context, userIDStr, refreshToken, ipAdd
 
 // Register initiates user registration by sending OTP to mobile number
 func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, ipAddress, userAgent string) (*dto.RegisterResponse, error) {
-	// Check if user already exists
-	_, err := s.userRepo.GetByMobileNumber(req.MobileNumber)
+	// Check if user already exists (normalize mobile for consistent lookup)
+	mobileNorm := normalizeMobileNumber(req.MobileNumber)
+	_, err := s.userRepo.GetByMobileNumber(mobileNorm)
 	if err == nil {
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeAlreadyExists, "User with this mobile number already exists")
 	}
@@ -417,16 +420,16 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, ipA
 	// Generate OTP code
 	otpCode := generateOTP(otpLength)
 
-	// Store OTP in Redis
-	otpKey := fmt.Sprintf("%s:register:%s", otpKeyPrefix, req.MobileNumber)
+	// Store OTP in Redis (use normalized mobile for consistent key lookup)
+	otpKey := fmt.Sprintf("%s:register:%s", otpKeyPrefix, mobileNorm)
 	if err := s.redisService.SetWithExpiry(ctx, otpKey, otpCode, otpExpiration); err != nil {
 		return nil, domainerrors.NewDomainErrorWithCause(domainerrors.ErrCodeInternal, "Failed to store OTP", err)
 	}
 
 	// Store registration data temporarily
-	registrationDataKey := fmt.Sprintf("%s:%s", registerDataKeyPrefix, req.MobileNumber)
+	registrationDataKey := fmt.Sprintf("%s:%s", registerDataKeyPrefix, mobileNorm)
 	registrationData := map[string]interface{}{
-		"mobile_number":          req.MobileNumber,
+		"mobile_number":          mobileNorm,
 		"national_identity_code": req.NationalIdentityCode,
 		"password":               req.Password,
 		"birth_date":             req.BirthDate,
@@ -452,28 +455,34 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, ipA
 		})
 	}
 
-	return &dto.RegisterResponse{
+	resp := &dto.RegisterResponse{
 		Message:      "کد تایید ۶ رقمی به شماره موبایل شما ارسال شد. لطفاً کد را وارد کنید",
 		MobileNumber: req.MobileNumber,
-	}, nil
+	}
+	if os.Getenv("DEBUG_OTP") == "1" {
+		resp.OtpCode = &otpCode
+	}
+	return resp, nil
 }
 
 // VerifyOTP verifies the OTP code and creates the user account
 func (s *AuthService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, ipAddress, userAgent string) (*dto.VerifyOTPResponse, error) {
-	// Retrieve OTP from Redis
-	otpKey := fmt.Sprintf("%s:register:%s", otpKeyPrefix, req.MobileNumber)
+	// Retrieve OTP from Redis (use normalized mobile - must match Register)
+	mobileNorm := normalizeMobileNumber(req.MobileNumber)
+	otpKey := fmt.Sprintf("%s:register:%s", otpKeyPrefix, mobileNorm)
 	storedOTP, err := s.redisService.Get(ctx, otpKey)
 	if err != nil {
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid or expired OTP code")
 	}
 
-	// Verify OTP code matches
-	if storedOTP != req.OTPCode {
+	// Verify OTP code matches (trim spaces - user may copy/paste from SMS)
+	otpCode := strings.TrimSpace(req.OTPCode)
+	if storedOTP != otpCode {
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid OTP code")
 	}
 
 	// Retrieve registration data from Redis
-	registrationDataKey := fmt.Sprintf("%s:%s", registerDataKeyPrefix, req.MobileNumber)
+	registrationDataKey := fmt.Sprintf("%s:%s", registerDataKeyPrefix, mobileNorm)
 	registrationDataJSON, err := s.redisService.Get(ctx, registrationDataKey)
 	if err != nil {
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeNotFound, "Registration data not found or expired")
@@ -560,8 +569,9 @@ func (s *AuthService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, i
 
 // SendOTPForLogin sends an OTP code to the user's mobile number for login
 func (s *AuthService) SendOTPForLogin(ctx context.Context, req dto.SendOTPForLoginRequest, ipAddress, userAgent string) (*dto.SendOTPForLoginResponse, error) {
-	// Find user by mobile number
-	user, err := s.userRepo.GetByMobileNumber(req.MobileNumber)
+	// Find user by mobile number (normalize for consistent lookup)
+	mobileNorm := normalizeMobileNumber(req.MobileNumber)
+	user, err := s.userRepo.GetByMobileNumber(mobileNorm)
 	if err != nil {
 		// Log failure asynchronously (fire-and-forget)
 		runAsync(func() {
@@ -583,7 +593,7 @@ func (s *AuthService) SendOTPForLogin(ctx context.Context, req dto.SendOTPForLog
 	otpCode := generateOTP(otpLength)
 
 	// Store OTP in Redis
-	otpKey := fmt.Sprintf("%s:login:%s", otpKeyPrefix, req.MobileNumber)
+	otpKey := fmt.Sprintf("%s:login:%s", otpKeyPrefix, mobileNorm)
 	if err := s.redisService.SetWithExpiry(ctx, otpKey, otpCode, otpExpiration); err != nil {
 		// Log failure asynchronously (fire-and-forget)
 		runAsync(func() {
@@ -616,8 +626,9 @@ func (s *AuthService) SendOTPForLogin(ctx context.Context, req dto.SendOTPForLog
 
 // LoginWithOTP authenticates a user using mobile number and OTP code
 func (s *AuthService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequest, ipAddress, userAgent string) (*dto.AuthResponse, error) {
-	// Find user by mobile number
-	user, err := s.userRepo.GetByMobileNumber(req.MobileNumber)
+	// Find user by mobile number (normalize for consistent lookup)
+	mobileNorm := normalizeMobileNumber(req.MobileNumber)
+	user, err := s.userRepo.GetByMobileNumber(mobileNorm)
 	if err != nil {
 		// Log failure asynchronously (fire-and-forget)
 		runAsync(func() {
@@ -635,8 +646,8 @@ func (s *AuthService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeForbidden, "User account is inactive")
 	}
 
-	// Retrieve OTP from Redis
-	otpKey := fmt.Sprintf("%s:login:%s", otpKeyPrefix, req.MobileNumber)
+	// Retrieve OTP from Redis (use normalized mobile - must match SendOTPForLogin)
+	otpKey := fmt.Sprintf("%s:login:%s", otpKeyPrefix, mobileNorm)
 	storedOTP, err := s.redisService.Get(ctx, otpKey)
 	if err != nil {
 		// Log failure asynchronously (fire-and-forget)
@@ -646,8 +657,9 @@ func (s *AuthService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 		return nil, domainerrors.NewDomainError(domainerrors.ErrCodeUnauthorized, "Invalid or expired OTP code")
 	}
 
-	// Verify OTP code matches
-	if storedOTP != req.OTPCode {
+	// Verify OTP code matches (trim spaces - user may copy/paste from SMS)
+	otpCode := strings.TrimSpace(req.OTPCode)
+	if storedOTP != otpCode {
 		// Log failure asynchronously (fire-and-forget)
 		runAsync(func() {
 			s.logLoginEvent(context.Background(), user.ID, false, ipAddress, userAgent, "Invalid OTP code")

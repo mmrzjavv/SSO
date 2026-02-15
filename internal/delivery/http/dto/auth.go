@@ -50,8 +50,9 @@ type VerifyOTPRequest struct {
 
 // RegisterResponse represents a registration response
 type RegisterResponse struct {
-	Message      string `json:"message"`
-	MobileNumber string `json:"mobile_number"`
+	Message      string  `json:"message"`
+	MobileNumber string  `json:"mobile_number"`
+	OtpCode      *string `json:"otp_code,omitempty"` // Only set when DEBUG_OTP=1 (testing)
 }
 
 // VerifyOTPResponse represents an OTP verification response
